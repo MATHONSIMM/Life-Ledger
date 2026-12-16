@@ -1,0 +1,24 @@
+{
+  "name": "Life Ledger",
+  "short_name": "Life Ledger",
+  "description": "Personal finance and life planning: statements, budget, net worth, goals and reviews.",
+  "id": "./portal/",
+  "start_url": "./portal/?source=app",
+  "scope": "./portal/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#022c22",
+  "theme_color": "#064e3b",
+  "lang": "en-ZA",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "images/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "images/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Import statements", "url": "./portal/#/import", "icons": [{ "src": "images/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "This month", "url": "./portal/#/month", "icons": [{ "src": "images/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Goals", "url": "./portal/#/goals", "icons": [{ "src": "images/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

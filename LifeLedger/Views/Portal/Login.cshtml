@@ -1,0 +1,136 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Sign in";
+    var demo = string.IsNullOrWhiteSpace(SiteOptions.Value.ApiUrl);
+}
+<!DOCTYPE html>
+<html lang="en-ZA" data-theme="light" data-base="">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Sign in | Life Ledger</title>
+    <link rel="apple-touch-icon" href="~/images/brand/icon-180.png" />
+    <link rel="manifest" href="~/portal.webmanifest" />
+    <meta name="theme-color" content="#7f1d1d" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Life Ledger" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="icon" href="~/images/brand/icon-32.png" type="image/png" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/portal.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/ops.css" asp-append-version="true" />
+    <script src="~/js/theme-init.js" asp-append-version="true"></script>
+</head>
+<body data-api-url="@SiteOptions.Value.ApiUrl">
+<div class="auth-split">
+    <section class="auth-art auth-art--ll">
+        <span class="auth-crest"><img src="~/images/brand/icon-512.png" alt="Life Ledger" width="512" height="512" /></span>
+        <div>
+            <p class="auth-kicker">Personal finance and life planning</p>
+            <h2>Life Ledger</h2>
+            <p>Every account in one place, a budget that balances, and goals you can see moving. Your money date once a month; your plan for the whole year.</p>
+        </div>
+        <div class="auth-points"><span>@Html.Icon("lock") Private Google Sheet</span><span>@Html.Icon("shield") Two-step sign-in</span><span>@Html.Icon("target") Goals as projects</span></div>
+    </section>
+    <section class="auth-form-side">
+        <button class="icon-btn auth-theme" id="theme-toggle" type="button" aria-label="Switch between light and dark mode">@Html.Icon("moon", "ic icon-moon")@Html.Icon("sun", "ic icon-sun")</button>
+        <div class="auth-box" id="auth-steps">
+            <div data-step="login">
+                <h1>Sign in</h1>
+                <p class="auth-sub">Your money and your plans. Private to you.</p>
+                @if (demo)
+                {
+                    <div class="auth-note"><b>Demonstration.</b> No Google Sheet is connected yet, so this runs in your browser with invented sample accounts, statements and goals. Nothing you enter leaves this browser. Choose who to sign in as:
+                        <div class="auth-demo-actions auth-demo-roles">
+                            <button type="button" class="btn btn--primary btn--sm" data-demo="owner@lifeledger.demo">Owner (everything)</button>
+                            <button type="button" class="btn btn--ghost btn--sm" data-demo="partner@lifeledger.demo">Partner (shared budget)</button>
+                            <button type="button" class="btn btn--ghost btn--sm" data-demo="adviser@lifeledger.demo">Financial adviser (read only)</button>
+                            <button type="button" class="btn btn--ghost btn--sm" data-demo="coach@lifeledger.demo">Accountability partner (goals)</button>
+                        </div>
+                        <button type="button" class="btn-link" id="demo-reset">Reset the sample data</button></div>
+                }
+                <form id="f-login" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="form-group"><label for="login-id">Email or username</label><input id="login-id" class="form-control" autocomplete="username" required /></div>
+                    <div class="form-group"><label for="login-pw">Password</label><div class="pw-wrap"><input type="password" id="login-pw" class="form-control" autocomplete="current-password" required /><button type="button" data-showpw>Show</button></div></div>
+                    <div class="form-group form-group--inline"><label class="checkbox-label"><input type="checkbox" id="remember" /> Keep me signed in on this device</label><a href="#" data-go="forgot" style="font-size:.88rem">Forgot or set password</a></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Sign in @Html.Icon("arrow")</button>
+                </form>
+            </div>
+
+            <div data-step="first" hidden>
+                <h1>Choose your password<span id="first-name"></span></h1>
+                <p class="auth-sub">You signed in with a temporary password. Choose your own to continue: at least 10 characters with letters and a number.</p>
+                <form id="f-first" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="form-group"><label for="first-pw">New password</label><div class="pw-wrap"><input type="password" id="first-pw" class="form-control" autocomplete="new-password" required minlength="10" /><button type="button" data-showpw>Show</button></div></div>
+                    <div class="form-group"><label for="first-pw2">Type it again</label><input type="password" id="first-pw2" class="form-control" autocomplete="new-password" required /></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Save and continue @Html.Icon("arrow")</button>
+                </form>
+            </div>
+
+            <div data-step="mfa-setup" hidden>
+                <h1>Protect your account</h1>
+                <p class="auth-sub">Your access needs an authenticator app (Google Authenticator, Microsoft Authenticator or similar). Scan the code, then enter the 6-digit number it shows.</p>
+                <form id="f-mfa-setup" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="mfa-setup"><div id="mfa-qr" class="mfa-qr" aria-label="QR code for your authenticator app"></div><div><small>Can't scan? Enter this key:</small><code id="mfa-secret"></code></div></div>
+                    <div class="form-group"><label for="mfa-setup-code">6-digit code</label><input id="mfa-setup-code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Confirm @Html.Icon("arrow")</button>
+                </form>
+            </div>
+
+            <div data-step="mfa" hidden>
+                <h1>Enter your code</h1>
+                <p class="auth-sub">Open your authenticator app and enter the 6-digit code for Life Ledger. Lost your phone? Enter one of your recovery codes instead.</p>
+                <form id="f-mfa" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="form-group"><label for="mfa-code">Code</label><input id="mfa-code" class="form-control" autocomplete="one-time-code" maxlength="11" required /></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Sign in @Html.Icon("arrow")</button>
+                    <p style="margin-top:14px"><a href="#" data-go="login">Back</a></p>
+                </form>
+            </div>
+
+            <div data-step="recovery" hidden>
+                <h1>Save your recovery codes</h1>
+                <p class="auth-sub">Each code works once if you lose your phone. Write them down or store them in a password manager. They won't be shown again.</p>
+                <ol class="recovery-list" id="recovery-list"></ol>
+                <button type="button" class="btn btn--primary btn--block btn--lg" id="recovery-done">I've saved them @Html.Icon("arrow")</button>
+            </div>
+
+            <div data-step="forgot" hidden>
+                <h1>Forgot or set password</h1>
+                <p class="auth-sub">Enter the email address of your staff account. We'll email you a 6-digit code.</p>
+                <form id="f-forgot" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="form-group"><label for="forgot-email">Email address</label><input type="email" id="forgot-email" class="form-control" autocomplete="email" required /></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Email me a code @Html.Icon("arrow")</button>
+                    <p style="margin-top:14px"><a href="#" data-go="login">Back to sign in</a></p>
+                </form>
+            </div>
+
+            <div data-step="reset" hidden>
+                <h1>Check your email</h1>
+                <p class="auth-sub">We sent a code to <b id="reset-to"></b>. It expires in 15 minutes.</p>
+                <form id="f-reset" novalidate>
+                    <p class="auth-error alert alert--error" role="alert" hidden></p>
+                    <div class="form-group"><label for="reset-code">6-digit code</label><input id="reset-code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></div>
+                    <div class="form-group"><label for="reset-pw">New password</label><div class="pw-wrap"><input type="password" id="reset-pw" class="form-control" autocomplete="new-password" required minlength="10" /><button type="button" data-showpw>Show</button></div></div>
+                    <div class="form-group"><label for="reset-pw2">Type it again</label><input type="password" id="reset-pw2" class="form-control" autocomplete="new-password" required /></div>
+                    <button type="submit" class="btn btn--primary btn--block btn--lg">Save password and sign in @Html.Icon("arrow")</button>
+                </form>
+            </div>
+
+            <button class="btn btn--outline btn--block" type="button" data-install hidden style="margin-top:12px">@Html.Icon("install") Install Life Ledger as an app</button>
+            <div class="auth-footer"><a href="/">Back to website</a><a href="/client/login">Client portal</a></div>
+        </div>
+    </section>
+</div>
+<script src="~/js/ops-api.js" asp-append-version="true" defer></script>
+<script src="~/js/ops-login.js" asp-append-version="true" defer></script>
+<partial name="~/Views/Shared/_InstallHelp.cshtml" />
+<script src="~/js/pwa.js" asp-append-version="true" defer></script>
+</body>
+</html>

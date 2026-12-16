@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+LifeLedger/App_Data/
+
+# Personal data never goes to GitHub
+_private/
+*.xlsm
+*.xlsx
+*.ofx
+*.qfx
+statements/
+*starting-data*.json

@@ -1,0 +1,14 @@
+@model int?
+@{
+    Layout = null;
+    var heading = Model == 404 ? "This page isn't here" : "Something went wrong";
+}
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex, nofollow" />
+    <title>@heading | Life Ledger</title>
+    <style>body{font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#064e3b;color:#ecfdf5;text-align:center}a{color:#fbbf24}</style>
+</head>
+<body><div><h1>@heading</h1><p><a href="/portal/">Open Life Ledger</a></p></div></body>
+</html>
