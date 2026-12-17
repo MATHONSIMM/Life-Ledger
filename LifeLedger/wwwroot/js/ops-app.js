@@ -59,7 +59,7 @@
       ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'],
       ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Rules', 'repeat', 'money.view']] },
     { g: 'Life', items: [['plan', 'Year plan', 'calendar', 'goals.view'], ['goals', 'Goals', 'target', 'goals.view'], ['tasks', 'Tasks', 'check', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
-    { g: 'Settings', items: [['team', 'People and access', 'user', 'users.view'], ['activity', 'Activity log', 'clock', 'audit.view'], ['settings', 'Settings', 'settings', 'settings.view']] },
+    { g: 'Settings', items: [['activity', 'Activity log', 'clock', 'audit.view'], ['settings', 'Settings', 'settings', 'settings.view']] },
   ];
   function drawNav() {
     $('#ops-nav').innerHTML = NAV.map(function (g) {
@@ -206,7 +206,107 @@
       });
     });
   }
+  /* ---------------- quick goal and task forms: only what this kind of goal needs ---------------- */
+  var GOAL_KINDS = {
+    tasks: { label: 'Steps to tick off', hint: 'Progress = tasks done', measure: 'Tasks completed' },
+    number: { label: 'Reach a number', hint: 'e.g. 10 km, 12 books, 3 clients', measure: 'Number I track' },
+    save: { label: 'Save an amount', hint: 'Follows an account\'s balance', measure: 'Money saved in an account' },
+    debt: { label: 'Pay off a debt', hint: 'Counts down what you owe', measure: 'Money saved in an account' },
+    limit: { label: 'Spend less on…', hint: 'A monthly limit on a category', measure: 'Spending kept under budget' },
+    once: { label: 'Just get it done', hint: 'Done or not done', measure: 'Done / not done' },
+  };
+  var AREA_KINDS = { 'Finance': ['save', 'debt', 'limit', 'tasks'], 'Health & fitness': ['number', 'tasks', 'once'], 'Learning': ['tasks', 'number', 'once'], 'Career': ['tasks', 'once', 'number'],
+    'Business (M-Tech)': ['number', 'tasks', 'once'], 'Personal growth': ['tasks', 'number', 'once'] };
+  function kindsFor(area) { return AREA_KINDS[area] || ['tasks', 'once', 'number']; }
+  function kindOf(g) { if (!g) return ''; if (g.Measure === 'Number I track') return 'number'; if (g.Measure === 'Spending kept under budget') return 'limit'; if (g.Measure === 'Done / not done') return 'once';
+    if (g.Measure === 'Money saved in an account') { var a = L('accounts').find(function (x) { return x.id === g.AccountID; }); return a && L('debtKinds').indexOf(a.type) !== -1 ? 'debt' : 'save'; } return 'tasks'; }
+  function endOf(what) { var n = new Date(), y = n.getFullYear(), m = n.getMonth(), d;
+    if (what === 'month') d = new Date(y, m + 1, 0); else if (what === 'quarter') d = new Date(y, Math.floor(m / 3) * 3 + 3, 0); else if (what === 'year') d = new Date(m === 11 ? y + 1 : y, 12, 0); else d = new Date(y + 3, 11, 31);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function horizonFor(due) { if (!due) return 'This year'; var days = (new Date(due) - new Date()) / 864e5; return days <= 31 ? 'This month' : days <= 95 ? 'This quarter' : days <= 400 ? 'This year' : 'Long term (3-5 years)'; }
+  function quickGoal(g, preset) {
+    g = g || null; var p = Object.assign({}, preset || {}, g || {});
+    var area = p.Area || 'Finance', kind = kindOf(g) || kindsFor(area)[0], vision = p.Horizon === 'Life vision';
+    var areas = L('areas'), ac = S.lists.areaColors || {};
+    var debts = L('accounts').filter(function (a) { return L('debtKinds').indexOf(a.type) !== -1; }), saves = L('accounts').filter(function (a) { return L('debtKinds').indexOf(a.type) === -1; });
+    var opt = function (list, v) { return '<option value="">Choose…</option>' + list.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === v ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join(''); };
+    var body = '<div class="qg">' +
+      '<div class="form-group"><label>What do you want?</label><input class="form-control form-control--lg" name="Title" value="' + esc(p.Title || '') + '" placeholder="e.g. Build a R30 000 emergency fund" required autofocus></div>' +
+      '<div class="form-group"><label>Area of life</label><div class="pick-row" data-area>' + areas.map(function (a) { return '<button type="button" class="pick' + (a === area ? ' on' : '') + '" data-v="' + esc(a) + '"' + tagStyle(ac[a]) + '>' + esc(a) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="form-group"><label>How will you know you are getting there?</label><div class="pick-row" data-kind></div></div>' +
+      '<div class="qg-fields" data-fields></div>' +
+      (vision ? '' : '<div class="form-group"><label>By when?</label><div class="pick-row" data-due>' + [['month', 'End of this month'], ['quarter', 'End of the quarter'], ['year', 'End of ' + (new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear())], ['pick', 'Pick a date']].map(function (x) { return '<button type="button" class="pick" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><input class="form-control" type="date" name="Due" value="' + esc(p.Due || endOf('year')) + '"></div>') +
+      '<details class="qg-more"><summary>More (optional): why it matters, priority</summary><div class="form-group"><label>Why it matters to me</label><textarea class="form-control" rows="2" name="Why">' + esc(p.Why || '') + '</textarea></div>' +
+      '<div class="form-group"><label>Priority</label><select class="form-control" name="Priority">' + L('priorities').map(function (x) { return '<option' + (x === (p.Priority || 'Normal') ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div></details>' +
+      (g ? '' : '<div class="form-group"><label>First steps (optional, one per line)</label><textarea class="form-control" rows="3" name="steps" placeholder="Open a 32-day notice account&#10;Move R2 000 on payday"></textarea></div>') + '</div>';
+    return new Promise(function (res) {
+      var m = promptModal(g ? 'Edit goal' : vision ? 'Your life vision' : 'New goal', body, g ? 'Save' : 'Create goal', function (f) {
+        var data = g ? { id: g.id } : {};
+        data.Title = f.Title.value.trim(); data.Area = area; data.Measure = GOAL_KINDS[kind].measure; data.Why = f.Why.value; data.Priority = f.Priority.value;
+        if (!vision) { data.Due = f.Due.value; data.Horizon = horizonFor(data.Due); data.Year = data.Due ? Number(data.Due.slice(0, 4)) : ''; } else data.Horizon = 'Life vision';
+        if (!g) { data.Start = today(); data.Status = 'Not started'; }
+        if (kind === 'number') { data.Target = f.Target.value; data.Unit = f.Unit.value; data.StartValue = f.StartValue.value || 0; if (!g) data.Current = data.StartValue; }
+        if (kind === 'save') { data.AccountID = f.AccountID.value; data.Target = f.Target.value; data.StartValue = 0; if (!data.AccountID) return Promise.reject(new Error('Choose the account the money is in.')); }
+        if (kind === 'debt') { data.AccountID = f.AccountID.value; if (!data.AccountID) return Promise.reject(new Error('Choose the debt.')); var bal = (L('accounts').find(function (a) { return a.id === data.AccountID; }) || {}); if (!g) data.StartValue = ''; }
+        if (kind === 'limit') { data.CategoryID = f.CategoryID.value; data.Target = f.Target.value; if (!data.CategoryID) return Promise.reject(new Error('Choose the category.')); }
+        if (kind !== 'save' && kind !== 'debt') data.AccountID = ''; if (kind !== 'limit') data.CategoryID = '';
+        Object.keys(preset || {}).forEach(function (k) { if (!(k in data) && !g) data[k] = preset[k]; });
+        var steps = !g && f.steps ? f.steps.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+        return api('save', { entity: 'goals', data: data }).then(function (r) {
+          if (kind === 'debt' && !g) api('get', { entity: 'goals', id: r.id }).then(function (x) { return api('save', { entity: 'goals', data: { id: r.id, StartValue: -Math.abs(Number(x.record.CurrentValue) || 0) } }); });
+          return steps.reduce(function (pr, s) { return pr.then(function () { return api('save', { entity: 'tasks', data: { GoalID: r.id, Title: s } }); }); }, Promise.resolve()).then(function () { refreshLists(); toast(g ? 'Goal saved' : 'Goal created' + (steps.length ? ' with ' + steps.length + ' steps' : '')); res(r.id); });
+        });
+      });
+      var f = $('form', m.el);
+      var drawKinds = function () {
+        var ks = kindsFor(area); if (ks.indexOf(kind) === -1 && !g) kind = ks[0];
+        $('[data-kind]', m.el).innerHTML = ks.concat(ks.indexOf(kind) === -1 ? [kind] : []).map(function (k) { return '<button type="button" class="pick pick--card' + (k === kind ? ' on' : '') + '" data-v="' + k + '"><b>' + GOAL_KINDS[k].label + '</b><small>' + GOAL_KINDS[k].hint + '</small></button>'; }).join('');
+        var h = '';
+        if (kind === 'number') h = '<div class="form-grid"><div class="form-group"><label>Target</label><input class="form-control" type="number" step="any" name="Target" value="' + esc(p.Target || '') + '" placeholder="10" required></div><div class="form-group"><label>Of what</label><input class="form-control" name="Unit" value="' + esc(p.Unit || '') + '" placeholder="km, books, clients"></div><div class="form-group"><label>Where you are now</label><input class="form-control" type="number" step="any" name="StartValue" value="' + esc(p.StartValue || '') + '" placeholder="0"></div></div>';
+        if (kind === 'save') h = '<div class="form-grid"><div class="form-group"><label>Amount to reach (R)</label><input class="form-control" type="number" step="0.01" min="0" name="Target" value="' + esc(p.Target || '') + '" placeholder="30000" required></div><div class="form-group"><label>In which account</label><select class="form-control" name="AccountID">' + opt(saves, p.AccountID) + '</select></div></div>';
+        if (kind === 'debt') h = '<div class="form-group"><label>Which debt</label><select class="form-control" name="AccountID">' + opt(debts, p.AccountID) + '</select><small class="text-muted">Progress counts down from what you owe today.</small></div>';
+        if (kind === 'limit') h = '<div class="form-grid"><div class="form-group"><label>Category</label><select class="form-control" name="CategoryID">' + opt(L('categories').filter(function (c) { return c.kind === 'Expense'; }), p.CategoryID) + '</select></div><div class="form-group"><label>At most per month (R)</label><input class="form-control" type="number" step="0.01" min="0" name="Target" value="' + esc(p.Target || '') + '" placeholder="600" required></div></div>';
+        if (kind === 'tasks') h = '<p class="text-muted qg-note">Add the steps below or on the goal page. Repeating steps (daily, weekly, monthly) come back on their own.</p>';
+        $('[data-fields]', m.el).innerHTML = h;
+      };
+      drawKinds();
+      m.el.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-area] .pick'); if (a) { area = a.getAttribute('data-v'); $$('[data-area] .pick', m.el).forEach(function (b) { b.classList.toggle('on', b === a); }); drawKinds(); }
+        var k = e.target.closest('[data-kind] .pick'); if (k) { kind = k.getAttribute('data-v'); drawKinds(); }
+        var d = e.target.closest('[data-due] .pick'); if (d) { var v = d.getAttribute('data-v'); $$('[data-due] .pick', m.el).forEach(function (b) { b.classList.toggle('on', b === d); }); if (v === 'pick') { f.Due.focus(); try { f.Due.showPicker(); } catch (x) { /* older browsers */ } } else f.Due.value = endOf(v); }
+      });
+      m.el.addEventListener('click', function (e) { if (e.target.hasAttribute('data-close')) res(null); });
+    });
+  }
+  function dayPlus(n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function quickTask(t, preset) {
+    t = t || null; var p = Object.assign({}, preset || {}, t || {});
+    var whens = [['', 'No date'], [dayPlus(0), 'Today'], [dayPlus(1), 'Tomorrow'], [dayPlus((7 - new Date().getDay()) % 7 || 7), 'This Sunday']];
+    var reps = [['Never', 'Once'], ['Daily', 'Every day'], ['Weekly', 'Every week'], ['Monthly', 'Every month']];
+    var body = '<div class="qg"><div class="form-group"><label>Task</label><input class="form-control form-control--lg" name="Title" value="' + esc(p.Title || '') + '" placeholder="e.g. Read 20 pages" required autofocus></div>' +
+      '<div class="form-group"><label>When</label><div class="pick-row" data-when>' + whens.map(function (w) { return '<button type="button" class="pick' + ((p.Due || '') === w[0] ? ' on' : '') + '" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '<input class="form-control form-control--sm" type="date" name="Due" value="' + esc(p.Due || '') + '"></div></div>' +
+      '<div class="form-group"><label>Repeat</label><div class="pick-row" data-rep>' + reps.concat(['Quarterly', 'Yearly'].indexOf(p.Repeat) !== -1 ? [[p.Repeat, p.Repeat]] : []).map(function (r) { return '<button type="button" class="pick' + ((p.Repeat || 'Never') === r[0] ? ' on' : '') + '" data-v="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div><input type="hidden" name="Repeat" value="' + esc(p.Repeat || 'Never') + '"></div>' +
+      '<div class="form-group"><label>For a goal (optional)</label><select class="form-control" name="GoalID"><option value="">No goal</option>' + L('goals').map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === p.GoalID ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join('') + '</select></div>' +
+      (t ? '<details class="qg-more"><summary>More: notes, priority</summary><div class="form-group"><label>Priority</label><select class="form-control" name="Priority">' + L('priorities').map(function (x) { return '<option' + (x === (p.Priority || 'Normal') ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div><div class="form-group"><label>Notes</label><textarea class="form-control" rows="2" name="Notes">' + esc(p.Notes || '') + '</textarea></div></details>' : '') + '</div>';
+    return new Promise(function (res) {
+      var m = promptModal(t ? 'Edit task' : 'New task', body, t ? 'Save' : 'Add task', function (f) {
+        var data = { Title: f.Title.value.trim(), Due: f.Due.value, Repeat: f.Repeat.value, GoalID: f.GoalID.value };
+        if (t) { data.id = t.id; data.Priority = f.Priority.value; data.Notes = f.Notes.value; }
+        if (data.Repeat !== 'Never' && !data.Due) data.Due = dayPlus(0);
+        return api('save', { entity: 'tasks', data: data }).then(function (r) { toast(t ? 'Task saved' : 'Task added'); res(r.id); });
+      });
+      var f = $('form', m.el);
+      m.el.addEventListener('click', function (e) {
+        var w = e.target.closest('[data-when] .pick'); if (w) { f.Due.value = w.getAttribute('data-v'); $$('[data-when] .pick', m.el).forEach(function (b) { b.classList.toggle('on', b === w); }); }
+        var r = e.target.closest('[data-rep] .pick'); if (r) { f.Repeat.value = r.getAttribute('data-v'); $$('[data-rep] .pick', m.el).forEach(function (b) { b.classList.toggle('on', b === r); }); }
+        if (e.target.hasAttribute('data-close')) res(null);
+      });
+      f.Due.addEventListener('input', function () { $$('[data-when] .pick', m.el).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === f.Due.value); }); });
+    });
+  }
   function editForm(entity, record, preset) {
+    if (entity === 'goals') return quickGoal(record, preset).then(function (id) { if (!id) return new Promise(function () {}); return id; });
+    if (entity === 'tasks') return quickTask(record, preset).then(function (id) { if (!id) return new Promise(function () {}); return id; });
     var fields = F[entity]().map(function (f) { f.ent = entity; return f; }), data = Object.assign({}, preset || {}, record || {});
     var isNew = !record;
     if (['transactions', 'checkIns'].indexOf(entity) !== -1 && isNew && !data.Date) data.Date = today();
@@ -613,7 +713,7 @@
       if (c.flow) html += '<section class="card span-2"><div class="card-header"><div><h2 class="card-title">Money in and out</h2><span class="card-sub">Last 6 months</span></div><a class="card-sub" href="#/reports">Reports</a></div><div class="rep-chart" id="ch-flow"></div></section>';
       html += '<section class="card"><div class="card-header"><h2 class="card-title">Needs attention</h2><span class="count-pill">' + d.attention.length + '</span></div>' + (d.attention.length ? '<ul class="attn">' + d.attention.map(function (a) { return '<li><a href="' + a.href + '">' + ic(a.kind === 'budget' ? 'alert' : a.kind === 'goals' ? 'target' : a.kind === 'tasks' ? 'check' : a.kind === 'review' ? 'book' : 'info') + '<span>' + esc(a.text) + (a.action ? '<small>' + esc(a.action) + '</small>' : '') + '</span></a></li>'; }).join('') + '</ul>' : '<div class="empty empty--sm">' + ic('check') + '<p>All clear.</p></div>') + '</section>';
       if (d.goals) html += '<section class="card span-2"><div class="card-header"><div><h2 class="card-title">Goals</h2><span class="card-sub">Progress, and the line where you should be by now</span></div><a class="card-sub" href="#/goals">All goals</a></div>' + (d.goals.length ? '<div class="goal-list">' + d.goals.map(goalRow).join('') + '</div>' : '<div class="empty empty--sm"><p>No goals yet. Start with one for the year.</p></div>') + '</section>';
-      if (d.tasks) html += '<section class="card"><div class="card-header"><h2 class="card-title">This week</h2><a class="card-sub" href="#/tasks">All tasks</a></div>' + (d.tasks.length ? '<ul class="checklist">' + d.tasks.map(taskCheck).join('') + '</ul>' : '<p class="text-muted">Nothing due this week.</p>') + '</section>';
+      if (d.tasks) html += '<section class="card"><div class="card-header"><h2 class="card-title">Today and this week</h2><a class="card-sub" href="#/tasks">All tasks</a></div>' + (d.tasks.length ? '<ul class="checklist">' + d.tasks.map(taskCheck).join('') + '</ul>' : '<p class="text-muted">Nothing due this week.</p>') + '</section>';
       if (d.budget && d.budget.length) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Budget</h2><span class="card-sub">' + esc(d.monthLabel) + ', most used first</span></div><a class="card-sub" href="#/month">The month</a></div><div class="budget-mini">' + d.budget.map(function (l) { return '<a href="#/transactions?m=' + d.month + '&cat=' + l.id + '"><span><b>' + esc(l.name) + '</b><small>' + money(l.actual) + ' of ' + money(l.budget) + '</small></span>' + meter(l.pct) + '</a>'; }).join('') + '</div></section>';
       if (c.groups && c.groups.length) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Where it went</h2><span class="card-sub">Spending by group, ' + esc(d.monthLabel) + '</span></div></div><div id="ch-groups"></div></section>';
       if (c.netWorth) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Net worth</h2><span class="card-sub">12 months</span></div></div><div class="chart-box chart-box--sm" id="ch-nw"></div></section>';
@@ -1248,7 +1348,19 @@
   }
   function pollBell() {
     if (document.hidden) return;
-    api('alerts').then(function (d) { BELL.items = d.items || []; saveSeen(); drawBell(); }, function () { /* try again later */ });
+    api('alerts').then(function (d) { BELL.items = d.items || []; saveSeen(); drawBell(); notifyDevice(); }, function () { /* try again later */ });
+  }
+  /* Notifications on this phone or PC: new bell items pop up as system notifications (permission asked in Settings). */
+  function notifyKey() { return 'll-notified-' + (S.me && S.me.email || ''); }
+  function notifyDevice() {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+    var done = {}; try { done = JSON.parse(localStorage.getItem(notifyKey()) || '{}'); } catch (e) { /* none */ }
+    var fresh = BELL.items.filter(function (i) { return !BELL.seen[i.key] && !done[i.key]; }).slice(0, 3);
+    if (!fresh.length) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      fresh.forEach(function (i) { reg.showNotification(i.title, { body: i.text, tag: i.key, icon: BASE + '/images/brand/icon-192.png', badge: BASE + '/images/brand/icon-192.png', data: { url: BASE + '/portal/' + i.href } }); done[i.key] = 1; });
+      try { var keep = {}; BELL.items.forEach(function (i) { if (done[i.key]) keep[i.key] = 1; }); localStorage.setItem(notifyKey(), JSON.stringify(keep)); } catch (e) { /* storage blocked */ }
+    }).catch(function () { /* no service worker */ });
   }
   function setupBell() {
     loadSeen();
@@ -1290,7 +1402,6 @@
     goals: 'Goals from life vision to this month, each with a why, a measure and tasks. The line on each bar shows where you should be by now.',
     tasks: 'The steps. Repeating ones come back when you finish them.',
     reviews: 'Monthly, quarterly and yearly reviews with the figures filled in for you.',
-    team: 'Optional: give a partner, adviser or accountability partner limited access.',
     activity: 'Every change is logged: who did what, and when.',
     settings: 'Your name, statement day, savings target, the statements folder, and loading your own starting data.',
   };
@@ -1436,18 +1547,24 @@
     setTitle('Settings');
     return api('settings').then(function (s) {
       S.settings = s;
-      var groups = [['You', ['owner_name', 'year_theme']], ['Money', ['currency', 'statement_day', 'savings_target_pct', 'emergency_months']], ['Statements', ['statements_folder', 'review_reminder']]];
+      var groups = [['You', ['owner_name', 'year_theme']], ['Money date and reminders', ['statement_day', 'reminder_time', 'calendar_reminder', 'review_reminder']], ['Money', ['currency', 'savings_target_pct', 'emergency_months', 'statements_folder']]];
       view.innerHTML = '<div class="page-intro"><div><h1>Settings</h1><p>Kept in your private Google Sheet, never in the app\'s code.</p></div></div>' +
         '<form class="settings-form" novalidate><div class="settings-grid">' + groups.map(function (g) { return '<section class="card"><div class="card-header"><h2 class="card-title">' + g[0] + '</h2></div>' + g[1].filter(function (k) { return k in s.values; }).map(function (k) {
           var v = s.values[k];
-          var input = k === 'review_reminder' ? '<select class="form-control" name="' + k + '"><option value="yes"' + (v !== 'no' ? ' selected' : '') + '>Yes</option><option value="no"' + (v === 'no' ? ' selected' : '') + '>No</option></select>' : '<input class="form-control" name="' + k + '" value="' + esc(v) + '">';
+          var input = (k === 'review_reminder' || k === 'calendar_reminder') ? '<select class="form-control" name="' + k + '"><option value="yes"' + (v !== 'no' ? ' selected' : '') + '>Yes</option><option value="no"' + (v === 'no' ? ' selected' : '') + '>No</option></select>' : '<input class="form-control" name="' + k + '" value="' + esc(v) + '">';
           return '<div class="form-group"><label>' + esc(s.labels[k]) + '</label>' + input + '</div>'; }).join('') + '</section>'; }).join('') +
+        '<section class="card"><div class="card-header"><h2 class="card-title">Notifications on this phone or PC</h2></div><p>When the app is open (or was opened recently), anything new in the bell also pops up as a notification: statement day, tasks due, budgets running over. For a reminder that arrives even when the app is closed, keep <b>Google Calendar</b> on: the money date goes into your calendar with a reminder the day before and at your chosen time.</p><p data-notif-state class="text-muted"></p><button type="button" class="btn btn--primary btn--sm" data-notif>Turn on notifications here</button></section>' +
         '<section class="card"><div class="card-header"><h2 class="card-title">Your starting data</h2></div><p>Load your own accounts, categories, rules, budgets and goals from a <b>starting-data JSON file</b> made on your computer. Matching is by name, so loading it twice does not create doubles. The file is never stored in the app or on GitHub.</p>' +
         (s.canEdit ? '<button type="button" class="btn btn--ghost btn--sm" data-starter>Load a starting-data file</button><div data-starter-res></div>' : '') + '</section>' +
         '<section class="card"><div class="card-header"><h2 class="card-title">Connection</h2></div><p>' + (A.demo ? badge('Demo') + ' Running in this browser with invented sample data. Connect your Google Sheet to go live (backend/SETUP.md).' : badge('Live') + ' Connected to your Google Apps Script backend.') + '</p><p class="text-muted">Backend version ' + esc(s.version) + '</p>' + (A.demo ? '<button type="button" class="btn btn--ghost btn--sm" data-reset-demo>Reset the demo</button>' : '') + '</section></div>' +
         (s.canEdit ? '<div class="sticky-save"><button class="btn btn--primary">Save settings</button></div>' : '') + '</form>';
       if (!s.canEdit) $$('.settings-form input, .settings-form select, .settings-form textarea').forEach(function (i) { i.disabled = true; });
-      $('.settings-form').addEventListener('submit', function (e) { e.preventDefault(); var vals = {}; $$('[name]', e.target).forEach(function (i) { vals[i.name] = i.value; }); api('saveSettings', { values: vals }).then(function () { toast('Settings saved'); return refreshLists(); }).catch(fail); });
+      $('.settings-form').addEventListener('submit', function (e) { e.preventDefault(); var vals = {}; $$('[name]', e.target).forEach(function (i) { vals[i.name] = i.value; }); api('saveSettings', { values: vals }).then(function (r) { toast(r.calendar ? r.calendar : 'Settings saved'); return refreshLists(); }).catch(fail); });
+      var ns = $('[data-notif-state]'), nb = $('[data-notif]');
+      var showState = function () { if (!('Notification' in window)) { ns.textContent = 'This browser cannot show notifications. On an iPhone, add Life Ledger to the Home Screen first, then open it from there.'; nb.hidden = true; return; }
+        ns.textContent = Notification.permission === 'granted' ? 'Notifications are on for this device.' : Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in the browser or phone settings.' : 'Not turned on yet on this device.'; nb.hidden = Notification.permission !== 'default'; };
+      showState();
+      nb.addEventListener('click', function () { Notification.requestPermission().then(function (p) { showState(); if (p === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification('Life Ledger', { body: 'Notifications are on. You will see your money date, tasks and budget alerts here.', icon: BASE + '/images/brand/icon-192.png', tag: 'll-test' }); }); }); });
       view.addEventListener('click', function (e) {
         if (e.target.closest('[data-reset-demo]')) confirmBox('Reset the demo to its starting sample data?', 'Reset').then(function (y) { if (y) A.resetDemo().then(function () { location.href = BASE + '/portal/login/'; }); });
         if (e.target.closest('[data-starter]')) pickFile('.json').then(function (f) {
@@ -1550,12 +1667,12 @@
     S.me = res[0]; S.settings = res[1]; S.lists = res[1].lists;
     (S.me.staff || []).forEach(function (u) { S.names[u.email] = u.name; });
     if (!S.me.isStaff) { view.innerHTML = '<div class="empty"><p>This account has no access to Life Ledger.</p></div>'; return; }
-    $('#ops-name').textContent = S.me.name || S.me.email; $('#ops-role').textContent = S.me.jobTitle || (S.me.role === 'SUPER_ADMIN' ? 'Owner' : 'Shared access');
+    $('#ops-name').textContent = S.me.name || S.me.email; $('#ops-role').textContent = 'Owner';
     $('#ops-avatar').textContent = initials(S.me.name || S.me.email);
     if (A.demo) {
       var ban = document.createElement('div'); ban.className = 'showcase-bar';
-      ban.innerHTML = '<span class="showcase-tag">Demo</span><span class="showcase-text"><b>Life Ledger</b> · Every account, amount and goal here is invented sample data. Signed in as <b>' + esc(S.me.jobTitle || S.me.name) + '</b>.</span>' +
-        '<span class="showcase-acts"><a class="btn btn--sm btn--white" href="' + BASE + '/portal/login/?logout=1">Try another role</a></span>';
+      ban.innerHTML = '<span class="showcase-tag">Demo</span><span class="showcase-text"><b>Life Ledger</b> · Every account, amount and goal here is invented sample data. It is yours alone: no other accounts.</span>' +
+        '<span class="showcase-acts"><a class="btn btn--sm btn--white" href="' + BASE + '/portal/login/?logout=1">Sign out</a></span>';
       var content = $('.app-content'); content.insertBefore(ban, content.firstChild);
     }
     var NEED = '1.0.0', cmp = function (a, b) { a = String(a).split('.').map(Number); b = b.split('.').map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); } return 0; };

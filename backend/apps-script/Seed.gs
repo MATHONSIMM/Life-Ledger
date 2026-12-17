@@ -27,6 +27,7 @@ function setup() {
   ['Sessions', 'Codes', 'Counters'].forEach(n => { try { sheet_(n).hideSheet(); } catch (e) { /* mock */ } });
   try { setupFolders(); } catch (e) { /* asks for Drive permission the first time; run "Create statements folders" from the menu */ }
   try { installReminder_(); } catch (e) { /* needs the trigger permission */ }
+  try { syncCalendar_(); } catch (e) { /* needs the calendar permission */ }
   log_(me || 'setup', 'setup', 'Life Ledger', 'v' + APP.version);
   try { MailApp.getRemainingDailyQuota(); } catch (e) { /* asks for the email permission during setup */ }
   return 'Setup complete. Owner: ' + owner + '. ' + starter + ' Next: open the Life Ledger sign-in page and use "Forgot or set password" with this email.';
@@ -37,6 +38,7 @@ function onOpen() {
     .addItem('Run setup', 'menuSetup_')
     .addItem('Create statements folders', 'menuFolders_')
     .addItem('Import statements from Drive now', 'menuScan_')
+    .addItem('Put my money date in Google Calendar', 'menuCalendar_')
     .addItem('Set app address', 'menuSiteUrl_')
     .addSeparator()
     .addItem('Rotate data-encryption key', 'menuRotateKey_')
@@ -45,6 +47,7 @@ function onOpen() {
     .addItem('Remove sample data', 'menuRemoveDemo_')
     .addToUi();
 }
+function menuCalendar_() { SpreadsheetApp.getUi().alert(syncCalendar_()); }
 function menuSetup_() { SpreadsheetApp.getUi().alert(setup()); }
 function menuFolders_() { SpreadsheetApp.getUi().alert('Ready: ' + setupFolders() + ' (next to this Sheet in Google Drive), with one folder per account.'); }
 function menuScan_() {
@@ -294,7 +297,8 @@ function loadDemo_() {
   ['Module 1: Python for data analysis', 'Module 2: Statistics', 'Module 3: Machine learning basics', 'Module 4: Capstone project'].forEach((t, i) => task({ GoalID: g4, Title: 'Sample: ' + t, Due: i === 0 ? ago(30) : ahead(i * 60), Status: i === 0 ? 'Done' : i === 1 ? 'In progress' : 'To do', Completed: i === 0 ? new Date(today.getTime() - 32 * 864e5) : '' }));
   task({ GoalID: g4, Title: 'Study for 4 hours', Due: ahead(2), Repeat: 'Weekly' });
   task({ GoalID: g5, Title: 'Three runs this week', Due: ahead(5), Repeat: 'Weekly' });
-  task({ GoalID: g6, Title: 'Read 20 pages', Due: ahead(1), Repeat: 'Weekly' });
+  task({ GoalID: g6, Title: 'Read 20 pages', Due: ahead(0), Repeat: 'Daily' });
+  task({ GoalID: g5, Title: 'Drink 2 litres of water', Due: ahead(0), Repeat: 'Daily' });
   task({ GoalID: g7, Title: 'Send two proposals', Due: ago(6), Priority: 'High' });
   task({ Title: 'Statement day: import, sort and close the month', Due: ymd_(new Date(today.getFullYear(), today.getMonth() + 1, 1)), Repeat: 'Monthly', Priority: 'High' });
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));

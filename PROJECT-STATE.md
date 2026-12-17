@@ -16,6 +16,15 @@
   Fixed from the workbook: right-hand report columns copying actuals, forecast month -2 = month -1, the "ai" keyword
   matching everything (now whole word), card payments counted as spending.
 
+## 17 Dec 2026
+- Personal use only: no People page in the menu, one demo button (shared-access code kept in the backend, unused).
+- Simpler goals: title, area, "how will you know" (choices depend on the area), by when; extra fields only for that choice.
+  Horizon and year are worked out from the date. Optional first steps, one per line.
+- Simpler tasks: title, when (today, tomorrow, Sunday, date), repeat (once, daily, weekly, monthly), goal. Daily tasks added.
+- Reminders: money date put in Google Calendar (statement day + reminder time, pop-ups the day before and at the time);
+  bell items also show as phone/PC notifications when allowed (Settings > Notifications).
+- API tests: 108 passed.
+
 ## Tests (16 Dec 2026)
 - API: 105 passed, 0 failed (`node backend/dev/test-api.js` against the mock server).
 - Browser (demo, Chrome): dashboard, month, transactions, import, reconcile, budget, insights, goals, goal page,

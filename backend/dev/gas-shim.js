@@ -112,6 +112,8 @@ function createGas(opts) {
       fetch: url => (opts.fetchStatus ? { getResponseCode: () => opts.fetchStatus(url), getContentText: () => '' } : { getResponseCode: () => 200, getContentText: () => '' }),
       fetchAll: reqs => reqs.map(r => globals.UrlFetchApp.fetch(r.url)),
     },
+    CalendarApp: (() => { const series = {}; let n = 0; const cal = { createEventSeries: (title, start, end, rule, opt) => { const id = 'ser' + (++n); const sr = { title, start, end, opt, reminders: [], getId: () => id, removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; } }; series[id] = sr; return sr; }, getEventSeriesById: id => series[id] || null };
+      return { getDefaultCalendar: () => cal, newRecurrence: () => { const r = { addMonthlyRule: () => r, onlyOnMonthDay: () => r }; return r; }, _series: series }; })(),
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() { }, newTrigger: () => { const c = { timeBased: () => c, everyDays: () => c, atHour: () => c, create: () => ({}) }; return c; } },
     Logger: { log: () => { } },
     DriveApp: drive,

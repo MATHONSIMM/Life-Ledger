@@ -209,6 +209,12 @@ async function firstSignIn(email, temp, pw) {
   ok((await must('list', { token: T, entity: 'transactions', month: PM })).rows.find(t => /CUT PRICE/.test(t.Description)).Category === 'Hair', 'starter statements are categorised by starter rules');
   ok(await refused('importStarter', { token: T, data: '{not json' }), 'invalid JSON refused');
   ok(await refused('saveSettings', { token: T, values: { statement_day: '40' } }), 'statement day must be 1 to 28');
+  const cal = await must('saveSettings', { token: T, values: { statement_day: '24', reminder_time: '19:30', calendar_reminder: 'yes' } });
+  ok(/day 24 of every month at 19:30/.test(cal.calendar), 'money date put in Google Calendar (day 24, 19:30)');
+  ok(await refused('saveSettings', { token: T, values: { reminder_time: '7pm' } }), 'reminder time must look like 18:00');
+  const daily = (await must('save', { token: T, entity: 'tasks', data: { Title: 'Read 20 pages', Due: ymd0(0), Repeat: 'Daily' } })).id;
+  await must('setTaskStatus', { token: T, id: daily, status: 'Done' });
+  ok((await must('list', { token: T, entity: 'tasks' })).rows.some(t => t.Title === 'Read 20 pages' && t.Status === 'To do' && t.Due === ymd0(1)), 'a daily task comes back tomorrow');
 
   console.log('Shared access');
   await must('saveUser', { token: T, email: 'partner@example.com', name: 'My Partner', profiles: ['partner'], tempPassword: 'Temp-pass-123' });

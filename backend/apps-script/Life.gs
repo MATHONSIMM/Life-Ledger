@@ -72,6 +72,7 @@ function repeatTask_(id, user) {
   if (!t || !t.Repeat || t.Repeat === 'Never') return;
   const base = t.Due ? new Date(day_(t.Due)) : new Date();
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  if (t.Repeat === 'Daily') { d.setDate(d.getDate() + 1); const t0 = new Date(); t0.setHours(0, 0, 0, 0); if (d.getTime() <= t0.getTime()) { d.setTime(t0.getTime()); d.setDate(d.getDate() + 1); } }
   if (t.Repeat === 'Weekly') d.setDate(d.getDate() + 7);
   if (t.Repeat === 'Monthly') d.setMonth(d.getMonth() + 1);
   if (t.Repeat === 'Quarterly') d.setMonth(d.getMonth() + 3);

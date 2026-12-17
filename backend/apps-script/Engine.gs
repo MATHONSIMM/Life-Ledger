@@ -28,7 +28,7 @@ const MEASURES = ['Tasks completed', 'Number I track', 'Money saved in an accoun
 const GOAL_STATUSES = ['Not started', 'On track', 'At risk', 'Behind', 'Done', 'Dropped'];
 const QUARTERS = ['', 'Q1', 'Q2', 'Q3', 'Q4'];
 const TASK_STATUSES = ['To do', 'In progress', 'Waiting', 'Done'];
-const REPEATS = ['Never', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'];
+const REPEATS = ['Never', 'Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'];
 const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 const REVIEW_TYPES = ['Monthly', 'Quarterly', 'Yearly'];
 const REVIEW_STATUSES = ['Draft', 'Done'];
@@ -370,9 +370,10 @@ function catMap_() {
 const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', statement_day: 'Statement day (day of the month you sit down with your statements)',
 savings_target_pct: 'Savings target (% of income)',
   emergency_months: 'Emergency fund target (months of expenses)', review_reminder: 'Email me a reminder on statement day (yes / no)',
+  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
   statements_folder: 'Statements folder name in Google Drive', year_theme: 'Theme or word for the year' };
 const SETTING_DEFAULTS = { currency: 'R', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
-  statements_folder: 'Life Ledger Statements', year_theme: '' };
+  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00' };
 
 let SETTINGS_CACHE_ = null;
 function setting_(k) {
@@ -401,14 +402,17 @@ function saveSettings_(b) {
       if (!(k in v)) return;
       const val = safe_(v[k], 300);
       if (numeric[k] && val !== '' && !(Number(val) >= numeric[k][0] && Number(val) <= numeric[k][1])) throw userError_(SETTING_KEYS[k] + ' must be a number from ' + numeric[k][0] + ' to ' + numeric[k][1] + '.');
-      if (k === 'review_reminder' && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminder: yes or no.');
+      if ((k === 'review_reminder' || k === 'calendar_reminder') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
+      if (k === 'reminder_time' && val && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(val)) throw userError_('Reminder time looks like 18:00.');
       const idx = rows.findIndex((r, i) => i > 0 && r[0] === k);
       if (idx > 0) sh.getRange(idx + 1, 2, 1, 3).setValues([[val, new Date(), user.Email]]); else sh.appendRow([k, val, new Date(), user.Email]);
     });
   });
   SETTINGS_CACHE_ = null;
+  let calendar = '';
+  if (['statement_day', 'calendar_reminder', 'reminder_time'].some(k => k in v)) calendar = syncCalendar_();
   log_(user.Email, 'settings_saved', 'Settings', Object.keys(v).filter(k => k in SETTING_KEYS).join(', '));
-  return { saved: true };
+  return { saved: true, calendar };
 }
 function lists_(user) {
   const money = !user || can_(user, 'money.view'), life = !user || can_(user, 'goals.view');

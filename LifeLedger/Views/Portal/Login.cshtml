@@ -42,13 +42,8 @@
                 <p class="auth-sub">Your money and your plans. Private to you.</p>
                 @if (demo)
                 {
-                    <div class="auth-note"><b>Demonstration.</b> No Google Sheet is connected yet, so this runs in your browser with invented sample accounts, statements and goals. Nothing you enter leaves this browser. Choose who to sign in as:
-                        <div class="auth-demo-actions auth-demo-roles">
-                            <button type="button" class="btn btn--primary btn--sm" data-demo="owner@lifeledger.demo">Owner (everything)</button>
-                            <button type="button" class="btn btn--ghost btn--sm" data-demo="partner@lifeledger.demo">Partner (shared budget)</button>
-                            <button type="button" class="btn btn--ghost btn--sm" data-demo="adviser@lifeledger.demo">Financial adviser (read only)</button>
-                            <button type="button" class="btn btn--ghost btn--sm" data-demo="coach@lifeledger.demo">Accountability partner (goals)</button>
-                        </div>
+                    <div class="auth-note"><b>Demonstration.</b> No Google Sheet is connected yet, so this runs in your browser with invented sample accounts, statements and goals. Nothing you enter leaves this browser. 
+                        <div class="auth-demo-actions"><button type="button" class="btn btn--primary btn--sm" data-demo="owner@lifeledger.demo">Open the demo</button></div>
                         <button type="button" class="btn-link" id="demo-reset">Reset the sample data</button></div>
                 }
                 <form id="f-login" novalidate>

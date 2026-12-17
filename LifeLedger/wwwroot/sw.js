@@ -1,7 +1,7 @@
 /* Life Ledger service worker: makes the site installable and lets visited pages open offline.
    Pages: network first (always the latest), cached copy when offline.
    Styles, scripts, fonts and images: served from cache, refreshed in the background. */
-const VERSION = 'll-v1';
+const VERSION = 'll-v2';
 const SCOPE = self.registration.scope;               // e.g. https://mathonsimm.github.io/Life-Ledger/
 const CORE = ['portal/login/', 'portal.webmanifest', 'images/brand/logo-160.png', 'images/brand/icon-192.png'].map(p => SCOPE + p);
 
@@ -31,4 +31,14 @@ self.addEventListener('fetch', e => {
       return hit || net;
     })));
   }
+});
+
+// Tapping a Life Ledger notification opens (or focuses) the app on the right page.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope + 'portal/';
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if (c.url.indexOf('/portal/') !== -1 && 'focus' in c) { c.navigate(url); return c.focus(); } }
+    return clients.openWindow(url);
+  }));
 });

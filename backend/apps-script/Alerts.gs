@@ -151,4 +151,33 @@ function statementDayReminder() {
     '<p>It is your money date.</p><ol><li>Download last month\'s statements (CSV or OFX) into your <strong>' + esc_(setting_('statements_folder')) + '</strong> folder in Google Drive.</li><li>Open Life Ledger and choose <strong>Import from Drive</strong>.</li><li>Sort anything without a category, reconcile, and close the month.</li><li>Write your monthly review.</li></ol>' + (site ? '<p><a href="' + esc_(site) + '/portal/">Open Life Ledger</a></p>' : ''));
 }
 
-Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_ });
+/**
+ * Phone reminders through Google Calendar: one repeating event on the money date (statement day) with pop-up
+ * reminders the day before and at the chosen time. The Google Calendar app on the phone shows them as notifications.
+ * Re-created whenever the statement day, reminder time or the yes/no setting changes.
+ */
+function syncCalendar_() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const cal = CalendarApp.getDefaultCalendar();
+    const old = props.getProperty('CALENDAR_SERIES_ID');
+    if (old) { try { const s = cal.getEventSeriesById(old); if (s) s.deleteEventSeries(); } catch (e) { /* already gone */ } props.deleteProperty('CALENDAR_SERIES_ID'); }
+    if (String(setting_('calendar_reminder')).toLowerCase() === 'no') return 'Calendar reminder is off.';
+    const day = Math.max(1, Math.min(28, Number(setting_('statement_day')) || 1));
+    const tm = String(setting_('reminder_time') || '18:00').split(':').map(Number);
+    const hh = isFinite(tm[0]) ? tm[0] : 18, mm = isFinite(tm[1]) ? tm[1] : 0;
+    const now = new Date(); let start = new Date(now.getFullYear(), now.getMonth(), day, hh, mm);
+    if (start.getTime() < now.getTime()) start = new Date(now.getFullYear(), now.getMonth() + 1, day, hh, mm);
+    const end = new Date(start.getTime() + 60 * 60000);
+    const site = props.getProperty('SITE_URL') || '';
+    const series = cal.createEventSeries('Life Ledger: money date', start, end, CalendarApp.newRecurrence().addMonthlyRule().onlyOnMonthDay(day),
+      { description: '1. Download last month\'s statements (CSV or OFX) into your ' + setting_('statements_folder') + ' folder.\n2. Open Life Ledger: import, sort, reconcile and close the month.\n3. Write the monthly review.' + (site ? '\n\n' + site + '/portal/' : '') });
+    try { series.removeAllReminders(); } catch (e) { /* none */ }
+    series.addPopupReminder(0); series.addPopupReminder(24 * 60);
+    props.setProperty('CALENDAR_SERIES_ID', series.getId());
+    return 'Your money date is in Google Calendar: day ' + day + ' of every month at ' + ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2) + ', with a reminder the day before.';
+  } catch (e) { return 'Could not reach Google Calendar yet. Run setup once from the Sheet to allow it.'; }
+}
+function syncCalendarAction_(b) { requirePerm_(b.token, 'settings.manage'); return { calendar: syncCalendar_() }; }
+
+Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_, syncCalendar: syncCalendarAction_ });

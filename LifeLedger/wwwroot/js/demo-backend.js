@@ -6,12 +6,9 @@
 var BROWSER_DEMO_ = true;
 var DEMO_PASSWORD = 'Demo-pass-2026';
 var DEMO_USERS = [
-  { email: 'owner@lifeledger.demo', name: 'Demo Thandi', title: 'Owner', profiles: ['owner'], role: 'owner' },
-  { email: 'partner@lifeledger.demo', name: 'Demo Partner', title: 'Partner (shared budget)', profiles: ['partner'] },
-  { email: 'adviser@lifeledger.demo', name: 'Demo Adviser', title: 'Financial adviser (read only)', profiles: ['adviser'] },
-  { email: 'coach@lifeledger.demo', name: 'Demo Coach', title: 'Accountability partner', profiles: ['accountability'] }
+  { email: 'owner@lifeledger.demo', name: 'Demo Thandi', title: 'Owner', profiles: ['owner'], role: 'owner' }
 ];
-var STORE_KEY = 'll-demo-v1';
+var STORE_KEY = 'll-demo-v2';
 /**
  * Stand-ins for the Google Apps Script services the backend uses (SpreadsheetApp, PropertiesService, CacheService,
  * LockService, Utilities, MailApp, UrlFetchApp, ScriptApp, ContentService, Session).
@@ -126,6 +123,8 @@ function createGas(opts) {
       fetch: url => (opts.fetchStatus ? { getResponseCode: () => opts.fetchStatus(url), getContentText: () => '' } : { getResponseCode: () => 200, getContentText: () => '' }),
       fetchAll: reqs => reqs.map(r => globals.UrlFetchApp.fetch(r.url)),
     },
+    CalendarApp: (() => { const series = {}; let n = 0; const cal = { createEventSeries: (title, start, end, rule, opt) => { const id = 'ser' + (++n); const sr = { title, start, end, opt, reminders: [], getId: () => id, removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; } }; series[id] = sr; return sr; }, getEventSeriesById: id => series[id] || null };
+      return { getDefaultCalendar: () => cal, newRecurrence: () => { const r = { addMonthlyRule: () => r, onlyOnMonthDay: () => r }; return r; }, _series: series }; })(),
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() { }, newTrigger: () => { const c = { timeBased: () => c, everyDays: () => c, atHour: () => c, create: () => ({}) }; return c; } },
     Logger: { log: () => { } },
     DriveApp: drive,
@@ -1287,7 +1286,7 @@ const MEASURES = ['Tasks completed', 'Number I track', 'Money saved in an accoun
 const GOAL_STATUSES = ['Not started', 'On track', 'At risk', 'Behind', 'Done', 'Dropped'];
 const QUARTERS = ['', 'Q1', 'Q2', 'Q3', 'Q4'];
 const TASK_STATUSES = ['To do', 'In progress', 'Waiting', 'Done'];
-const REPEATS = ['Never', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'];
+const REPEATS = ['Never', 'Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'];
 const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 const REVIEW_TYPES = ['Monthly', 'Quarterly', 'Yearly'];
 const REVIEW_STATUSES = ['Draft', 'Done'];
@@ -1629,9 +1628,10 @@ function catMap_() {
 const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', statement_day: 'Statement day (day of the month you sit down with your statements)',
 savings_target_pct: 'Savings target (% of income)',
   emergency_months: 'Emergency fund target (months of expenses)', review_reminder: 'Email me a reminder on statement day (yes / no)',
+  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
   statements_folder: 'Statements folder name in Google Drive', year_theme: 'Theme or word for the year' };
 const SETTING_DEFAULTS = { currency: 'R', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
-  statements_folder: 'Life Ledger Statements', year_theme: '' };
+  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00' };
 
 let SETTINGS_CACHE_ = null;
 function setting_(k) {
@@ -1660,14 +1660,17 @@ function saveSettings_(b) {
       if (!(k in v)) return;
       const val = safe_(v[k], 300);
       if (numeric[k] && val !== '' && !(Number(val) >= numeric[k][0] && Number(val) <= numeric[k][1])) throw userError_(SETTING_KEYS[k] + ' must be a number from ' + numeric[k][0] + ' to ' + numeric[k][1] + '.');
-      if (k === 'review_reminder' && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminder: yes or no.');
+      if ((k === 'review_reminder' || k === 'calendar_reminder') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
+      if (k === 'reminder_time' && val && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(val)) throw userError_('Reminder time looks like 18:00.');
       const idx = rows.findIndex((r, i) => i > 0 && r[0] === k);
       if (idx > 0) sh.getRange(idx + 1, 2, 1, 3).setValues([[val, new Date(), user.Email]]); else sh.appendRow([k, val, new Date(), user.Email]);
     });
   });
   SETTINGS_CACHE_ = null;
+  let calendar = '';
+  if (['statement_day', 'calendar_reminder', 'reminder_time'].some(k => k in v)) calendar = syncCalendar_();
   log_(user.Email, 'settings_saved', 'Settings', Object.keys(v).filter(k => k in SETTING_KEYS).join(', '));
-  return { saved: true };
+  return { saved: true, calendar };
 }
 function lists_(user) {
   const money = !user || can_(user, 'money.view'), life = !user || can_(user, 'goals.view');
@@ -2615,6 +2618,7 @@ function repeatTask_(id, user) {
   if (!t || !t.Repeat || t.Repeat === 'Never') return;
   const base = t.Due ? new Date(day_(t.Due)) : new Date();
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  if (t.Repeat === 'Daily') { d.setDate(d.getDate() + 1); const t0 = new Date(); t0.setHours(0, 0, 0, 0); if (d.getTime() <= t0.getTime()) { d.setTime(t0.getTime()); d.setDate(d.getDate() + 1); } }
   if (t.Repeat === 'Weekly') d.setDate(d.getDate() + 7);
   if (t.Repeat === 'Monthly') d.setMonth(d.getMonth() + 1);
   if (t.Repeat === 'Quarterly') d.setMonth(d.getMonth() + 3);
@@ -2882,7 +2886,36 @@ function statementDayReminder() {
     '<p>It is your money date.</p><ol><li>Download last month\'s statements (CSV or OFX) into your <strong>' + esc_(setting_('statements_folder')) + '</strong> folder in Google Drive.</li><li>Open Life Ledger and choose <strong>Import from Drive</strong>.</li><li>Sort anything without a category, reconcile, and close the month.</li><li>Write your monthly review.</li></ol>' + (site ? '<p><a href="' + esc_(site) + '/portal/">Open Life Ledger</a></p>' : ''));
 }
 
-Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_ });
+/**
+ * Phone reminders through Google Calendar: one repeating event on the money date (statement day) with pop-up
+ * reminders the day before and at the chosen time. The Google Calendar app on the phone shows them as notifications.
+ * Re-created whenever the statement day, reminder time or the yes/no setting changes.
+ */
+function syncCalendar_() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const cal = CalendarApp.getDefaultCalendar();
+    const old = props.getProperty('CALENDAR_SERIES_ID');
+    if (old) { try { const s = cal.getEventSeriesById(old); if (s) s.deleteEventSeries(); } catch (e) { /* already gone */ } props.deleteProperty('CALENDAR_SERIES_ID'); }
+    if (String(setting_('calendar_reminder')).toLowerCase() === 'no') return 'Calendar reminder is off.';
+    const day = Math.max(1, Math.min(28, Number(setting_('statement_day')) || 1));
+    const tm = String(setting_('reminder_time') || '18:00').split(':').map(Number);
+    const hh = isFinite(tm[0]) ? tm[0] : 18, mm = isFinite(tm[1]) ? tm[1] : 0;
+    const now = new Date(); let start = new Date(now.getFullYear(), now.getMonth(), day, hh, mm);
+    if (start.getTime() < now.getTime()) start = new Date(now.getFullYear(), now.getMonth() + 1, day, hh, mm);
+    const end = new Date(start.getTime() + 60 * 60000);
+    const site = props.getProperty('SITE_URL') || '';
+    const series = cal.createEventSeries('Life Ledger: money date', start, end, CalendarApp.newRecurrence().addMonthlyRule().onlyOnMonthDay(day),
+      { description: '1. Download last month\'s statements (CSV or OFX) into your ' + setting_('statements_folder') + ' folder.\n2. Open Life Ledger: import, sort, reconcile and close the month.\n3. Write the monthly review.' + (site ? '\n\n' + site + '/portal/' : '') });
+    try { series.removeAllReminders(); } catch (e) { /* none */ }
+    series.addPopupReminder(0); series.addPopupReminder(24 * 60);
+    props.setProperty('CALENDAR_SERIES_ID', series.getId());
+    return 'Your money date is in Google Calendar: day ' + day + ' of every month at ' + ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2) + ', with a reminder the day before.';
+  } catch (e) { return 'Could not reach Google Calendar yet. Run setup once from the Sheet to allow it.'; }
+}
+function syncCalendarAction_(b) { requirePerm_(b.token, 'settings.manage'); return { calendar: syncCalendar_() }; }
+
+Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_, syncCalendar: syncCalendarAction_ });
 
 /* ======================= Seed.gs ======================= */
 /**
@@ -2914,6 +2947,7 @@ function setup() {
   ['Sessions', 'Codes', 'Counters'].forEach(n => { try { sheet_(n).hideSheet(); } catch (e) { /* mock */ } });
   try { setupFolders(); } catch (e) { /* asks for Drive permission the first time; run "Create statements folders" from the menu */ }
   try { installReminder_(); } catch (e) { /* needs the trigger permission */ }
+  try { syncCalendar_(); } catch (e) { /* needs the calendar permission */ }
   log_(me || 'setup', 'setup', 'Life Ledger', 'v' + APP.version);
   try { MailApp.getRemainingDailyQuota(); } catch (e) { /* asks for the email permission during setup */ }
   return 'Setup complete. Owner: ' + owner + '. ' + starter + ' Next: open the Life Ledger sign-in page and use "Forgot or set password" with this email.';
@@ -2924,6 +2958,7 @@ function onOpen() {
     .addItem('Run setup', 'menuSetup_')
     .addItem('Create statements folders', 'menuFolders_')
     .addItem('Import statements from Drive now', 'menuScan_')
+    .addItem('Put my money date in Google Calendar', 'menuCalendar_')
     .addItem('Set app address', 'menuSiteUrl_')
     .addSeparator()
     .addItem('Rotate data-encryption key', 'menuRotateKey_')
@@ -2932,6 +2967,7 @@ function onOpen() {
     .addItem('Remove sample data', 'menuRemoveDemo_')
     .addToUi();
 }
+function menuCalendar_() { SpreadsheetApp.getUi().alert(syncCalendar_()); }
 function menuSetup_() { SpreadsheetApp.getUi().alert(setup()); }
 function menuFolders_() { SpreadsheetApp.getUi().alert('Ready: ' + setupFolders() + ' (next to this Sheet in Google Drive), with one folder per account.'); }
 function menuScan_() {
@@ -3181,7 +3217,8 @@ function loadDemo_() {
   ['Module 1: Python for data analysis', 'Module 2: Statistics', 'Module 3: Machine learning basics', 'Module 4: Capstone project'].forEach((t, i) => task({ GoalID: g4, Title: 'Sample: ' + t, Due: i === 0 ? ago(30) : ahead(i * 60), Status: i === 0 ? 'Done' : i === 1 ? 'In progress' : 'To do', Completed: i === 0 ? new Date(today.getTime() - 32 * 864e5) : '' }));
   task({ GoalID: g4, Title: 'Study for 4 hours', Due: ahead(2), Repeat: 'Weekly' });
   task({ GoalID: g5, Title: 'Three runs this week', Due: ahead(5), Repeat: 'Weekly' });
-  task({ GoalID: g6, Title: 'Read 20 pages', Due: ahead(1), Repeat: 'Weekly' });
+  task({ GoalID: g6, Title: 'Read 20 pages', Due: ahead(0), Repeat: 'Daily' });
+  task({ GoalID: g5, Title: 'Drink 2 litres of water', Due: ahead(0), Repeat: 'Daily' });
   task({ GoalID: g7, Title: 'Send two proposals', Due: ago(6), Priority: 'High' });
   task({ Title: 'Statement day: import, sort and close the month', Due: ymd_(new Date(today.getFullYear(), today.getMonth() + 1, 1)), Repeat: 'Monthly', Priority: 'High' });
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));
