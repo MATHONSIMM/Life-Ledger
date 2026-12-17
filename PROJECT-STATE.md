@@ -23,7 +23,12 @@
 - Simpler tasks: title, when (today, tomorrow, Sunday, date), repeat (once, daily, weekly, monthly), goal. Daily tasks added.
 - Reminders: money date put in Google Calendar (statement day + reminder time, pop-ups the day before and at the time);
   bell items also show as phone/PC notifications when allowed (Settings > Notifications).
-- API tests: 108 passed.
+- Map transactions page (#/map): unmapped transactions grouped by payee, one tap maps the group, "remember" adds a
+  mapping rule; count in the menu; "Rules" renamed "Mapping rules".
+- Speak your goals and tasks: microphone button (browser speech recognition, en-ZA) or typing; parsed on the device
+  by `wwwroot/js/ll-parse.js` (no AI service, nothing sent away); "Did you mean…" cards, saved only on "Yes".
+- Tests: API 113 passed; parser 13 passed (`node backend/dev/test-parse.js`); browser: mapping a payee and
+  adding 2 goals + 3 tasks by text checked in Chrome (demo). Microphone itself not tested here (needs a real device).
 
 ## Tests (16 Dec 2026)
 - API: 105 passed, 0 failed (`node backend/dev/test-api.js` against the mock server).

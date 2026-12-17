@@ -1711,6 +1711,7 @@ function search_(b) {
 }
 
 Object.assign(ACTIONS, {
+  counts: b => { const u = requireUser_(b.token); return { map: can_(u, 'money.view') ? readTable_('Transactions').filter(t => !t.CategoryID).length : 0 }; },
   list: listRecords_,
   get: getRecord_,
   save: saveRecord_,
@@ -2068,11 +2069,37 @@ function ruleSuggestions_(user, limit) {
   const groups = {};
   readTable_('Transactions').filter(t => !t.CategoryID).forEach(t => {
     const k = merchantKey_(t.Description);
-    const g = groups[k] || (groups[k] = { keyword: k, count: 0, total: 0, example: plain_(t.Description), last: '' });
+    const g = groups[k] || (groups[k] = { keyword: k, count: 0, total: 0, example: plain_(t.Description), last: '', ids: [], lines: [] });
     g.count++; g.total += num_(t.Amount); const d = ymd_(t.Date); if (d > g.last) g.last = d;
+    g.ids.push(String(t.TxID)); if (g.lines.length < 5) g.lines.push({ id: String(t.TxID), date: d, desc: plain_(t.Description), amount: num_(t.Amount), account: t.AccountID });
   });
   return Object.keys(groups).map(k => Object.assign(groups[k], { total: round2_(groups[k].total), guess: guessCategory_(k, groups[k].total) }))
     .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total)).slice(0, limit || 12);
+}
+/** The mapping page: every unmapped payee group with its transactions, plus the groups already mapped by hand often. */
+function unmapped_(b) {
+  const user = requirePerm_(b.token, 'money.view');
+  const groups = ruleSuggestions_(user, 1000);
+  return { groups, count: groups.reduce((s, g) => s + g.count, 0), total: round2_(groups.reduce((s, g) => s + g.total, 0)), canEdit: can_(user, 'money.edit') };
+}
+/** Maps a whole payee group in one go; with remember, a rule is added so next month's statements map themselves. */
+function mapGroup_(b) {
+  const user = requirePerm_(b.token, 'money.edit');
+  const cat = catMap_()[b.categoryId]; if (!cat) throw userError_('Choose a category.');
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 2000);
+  if (!ids.length) throw userError_('Nothing to map.');
+  let ruleId = '';
+  if (b.remember) { ruleId = addRule_(b.keyword, b.categoryId, user); RULES_ = null; }
+  const accs = {}; readTable_('Accounts').forEach(a => { accs[a.AccountID] = a; });
+  const ups = {}; let skipped = 0;
+  readTable_('Transactions').forEach(t => {
+    if (ids.indexOf(String(t.TxID)) === -1) return;
+    if (isClosed_(t.AccountID, period_(t.Date))) { skipped++; return; }
+    ups[t.TxID] = { CategoryID: b.categoryId, RuleID: ruleId, Manual: ruleId ? '' : 'yes', Flag: flagFor_(t, cat, accs[t.AccountID]), Reviewed: 'yes' };
+  });
+  const n = writeMany_(entity_('transactions'), ups);
+  log_(user.Email, 'payee_mapped', ruleId || plain_(cat.Name), String(b.keyword).slice(0, 60) + ' → ' + plain_(cat.Name) + ' (' + n + ')');
+  return { mapped: n, skipped, ruleId, left: readTable_('Transactions').filter(t => !t.CategoryID).length };
 }
 /** A first guess from common South African payees, only among categories that exist. */
 const KNOWN_PAYEES = [
@@ -2531,6 +2558,8 @@ Object.assign(ACTIONS, {
   recategorise: recategorise_,
   createRules: createRules_,
   findTransfers: findTransfers_,
+  unmapped: unmapped_,
+  mapGroup: mapGroup_,
   monthReport: monthReport_,
   budgetSheet: budgetSheet_,
   saveBudgets: saveBudgets_,
@@ -2760,7 +2789,7 @@ function dashboard_(b) {
     out.budget = rep.lines.filter(l => l.kind !== 'Income' && l.budget).sort((a, c) => (c.pct || 0) - (a.pct || 0)).slice(0, 8);
     out.accounts = readTable_('Accounts').filter(a => a.Status !== 'Closed').map(a => Object.assign({ id: a.AccountID, name: plain_(a.Name), bank: a.Bank, type: a.Type, color: a.Color || '' }, accountState_(a)));
     const unc = txs.filter(t => !t.CategoryID).length;
-    if (unc) out.attention.push({ kind: 'money', text: unc + ' transaction' + (unc === 1 ? ' has' : 's have') + ' no category', href: '#/transactions?uncategorised=1', action: 'Sort them' });
+    if (unc) out.attention.push({ kind: 'money', text: unc + ' transaction' + (unc === 1 ? ' has' : 's have') + ' no category', href: '#/map', action: 'Map them' });
     const over = rep.lines.filter(l => l.status === 'Over' && l.kind === 'Expense');
     if (over.length) out.attention.push({ kind: 'budget', text: over.length + ' categor' + (over.length === 1 ? 'y is' : 'ies are') + ' over budget in ' + monthLabel_(month) + ': ' + over.slice(0, 3).map(l => l.name).join(', '), href: '#/month?m=' + month, action: 'See the month' });
     const prevM = monthShift_(period_(new Date()), -1);
@@ -2858,7 +2887,7 @@ function alerts_(b) {
     if (sd.daysAway <= 1) push({ key: 'statementday:' + sd.next, kind: 'money', icon: 'calendar', priority: 'high', title: sd.daysAway === 0 ? 'Statement day is today' : 'Statement day is tomorrow',
       text: 'Download this month\'s statements into your statements folder, then import, sort and close the month.', time: t(sd.next), href: '#/import', action: 'Start' });
     const unc = readTable_('Transactions').filter(x => !x.CategoryID);
-    if (unc.length) push({ key: 'uncat:' + unc.length, kind: 'money', icon: 'tag', title: unc.length + ' transaction' + (unc.length === 1 ? '' : 's') + ' to sort', text: 'Give them a category. Choosing "always" teaches Life Ledger the payee for next month.', time: t(new Date()), href: '#/transactions?uncategorised=1', action: 'Sort' });
+    if (unc.length) push({ key: 'uncat:' + unc.length, kind: 'money', icon: 'tag', title: unc.length + ' transaction' + (unc.length === 1 ? '' : 's') + ' to sort', text: 'Give them a category. Choosing "always" teaches Life Ledger the payee for next month.', time: t(new Date()), href: '#/map', action: 'Map' });
     const month = latestMonth_(), rep = monthReport_({ token: b.token, month });
     rep.lines.filter(l => l.kind === 'Expense' && l.status === 'Over').forEach(l => push({ key: 'over:' + month + ':' + l.id, kind: 'budget', icon: 'alert', title: l.name + ' is over budget',
       text: zar_(l.actual) + ' of ' + zar_(l.budget) + ' in ' + monthLabel_(month) + '.', time: t(new Date()), href: '#/categories/' + l.id, action: 'Open' }));

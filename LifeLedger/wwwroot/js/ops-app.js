@@ -55,9 +55,9 @@
   /* ---------------- menu ---------------- */
   var NAV = [
     { g: 'Overview', items: [['dashboard', 'Dashboard', 'grid', 'dashboard.view'], ['month', 'This month', 'pie', 'money.view'], ['reports', 'Reports', 'chart', 'reports.view']] },
-    { g: 'Money', items: [['import', 'Import statements', 'upload', 'imports.run'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
+    { g: 'Money', items: [['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
       ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'],
-      ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Rules', 'repeat', 'money.view']] },
+      ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Mapping rules', 'repeat', 'money.view']] },
     { g: 'Life', items: [['plan', 'Year plan', 'calendar', 'goals.view'], ['goals', 'Goals', 'target', 'goals.view'], ['tasks', 'Tasks', 'check', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
     { g: 'Settings', items: [['activity', 'Activity log', 'clock', 'audit.view'], ['settings', 'Settings', 'settings', 'settings.view']] },
   ];
@@ -694,7 +694,7 @@
       if (d.statementDay && can('imports.run')) {
         var sd = d.statementDay, pm = shiftMonth(thisMonth(), -1);
         html += '<section class="money-date' + (sd.daysAway <= 2 ? ' is-soon' : '') + '"><div class="md-when"><b>' + (sd.daysAway === 0 ? 'Today' : sd.daysAway === 1 ? 'Tomorrow' : sd.daysAway + ' days') + '</b><small>' + (sd.daysAway > 1 ? 'to your money date, ' : '') + date(sd.next) + '</small></div><ol class="md-steps">' +
-          [['#/import', 'upload', 'Import', 'Drop statements in Drive, import'], ['#/transactions?uncategorised=1', 'tag', 'Sort', 'Give everything a category'], ['#/reconcile?m=' + pm, 'checksquare', 'Reconcile', 'Match the bank, close ' + monthLabel(pm)], ['#/review?type=Monthly&period=' + pm, 'book', 'Review', 'Wins, lessons, next focus']]
+          [['#/import', 'upload', 'Import', 'Drop statements in Drive, import'], ['#/map', 'tag', 'Map', 'Give every payee a category'], ['#/reconcile?m=' + pm, 'checksquare', 'Reconcile', 'Match the bank, close ' + monthLabel(pm)], ['#/review?type=Monthly&period=' + pm, 'book', 'Review', 'Wins, lessons, next focus']]
             .map(function (s, i) { return '<li><a href="' + s[0] + '"><span class="md-n">' + (i + 1) + '</span><span><b>' + s[2] + '</b><small>' + s[3] + '</small></span></a></li>'; }).join('') + '</ol></section>';
       }
       var cards = [];
@@ -754,7 +754,7 @@
         '<a class="btn btn--ghost btn--sm" href="#/budget?m=' + d.month + '">Edit budget</a><a class="btn btn--ghost btn--sm" href="#/reconcile?m=' + d.month + '">Reconcile</a><a class="btn btn--primary btn--sm" href="#/review?type=Monthly&period=' + d.month + '">Review the month</a></div></div>' +
         '<div class="sum-strip">' + [['Income', s.income, ch(s.income, p.income), 'in'], ['Spending', s.expenses, ch(s.expenses, p.expenses), 'out'], ['Saved', s.savings, '', 'save'], ['Debt repaid', s.debt, '', 'debt'], ['Left over', s.left, s.budgetIncome ? '<small>planned ' + moneyShort(s.budgetIncome - s.budgetOut) + '</small>' : '', s.left < 0 ? 'neg' : 'left'], ['Savings rate', s.savingsRate + '%', '<small>target ' + esc(S.settings.values.savings_target_pct || 20) + '%</small>', 'rate']]
           .map(function (x) { return '<div class="sum sum--' + x[3] + '"><small>' + x[0] + '</small><b>' + (typeof x[1] === 'number' ? money(x[1]) : esc(x[1])) + '</b>' + x[2] + '</div>'; }).join('') + '</div>' +
-        (d.uncategorised.count ? '<div class="note note--warn">' + ic('tag') + '<span><b>' + d.uncategorised.count + ' transaction' + (d.uncategorised.count === 1 ? '' : 's') + ' (' + money(d.uncategorised.amount) + ') have no category</b>, so the month is not complete yet.</span><a class="btn btn--sm btn--primary" href="#/transactions?m=' + d.month + '&uncategorised=1">Sort them</a></div>' : '') +
+        (d.uncategorised.count ? '<div class="note note--warn">' + ic('tag') + '<span><b>' + d.uncategorised.count + ' transaction' + (d.uncategorised.count === 1 ? '' : 's') + ' (' + money(d.uncategorised.amount) + ') have no category</b>, so the month is not complete yet.</span><a class="btn btn--sm btn--primary" href="#/map">Map them</a></div>' : '') +
         '<div class="dash-grid"><section class="card span-2"><div class="card-header"><div><h2 class="card-title">Budget against actual</h2><span class="card-sub">Tap a line to see its transactions</span></div><div class="legend-inline"><span class="dot-ok"></span>within <span class="dot-near"></span>near <span class="dot-over"></span>over</div></div>' +
         kinds.map(function (kind) {
           var lines = d.lines.filter(function (l) { return l.kind === kind; }); if (!lines.length) return '';
@@ -895,7 +895,7 @@
         '<div class="btn-row"><button class="btn btn--ghost btn--sm" data-scan="dry">Check the folder</button><button class="btn btn--primary btn--sm" data-scan="go">Import everything waiting</button><button class="btn btn--ghost btn--sm" data-folders>Create the folders</button></div><div data-scanres></div></section>' +
         '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('upload') + ' Upload files</h2><span class="card-sub">CSV, OFX or QFX, up to 3 MB each</span></div></div>' +
         '<label class="drop" data-drop><input type="file" accept=".csv,.ofx,.qfx,.txt,.tsv" multiple data-files hidden><span>' + ic('upload') + '<b>Choose statement files</b><small>or drop them here</small></span></label><div data-uploads></div></section></div>' +
-        '<section class="card"><div class="card-header"><h2 class="card-title">Recent imports</h2><a class="card-sub" href="#/transactions?uncategorised=1">Sort new transactions</a></div>' +
+        '<section class="card"><div class="card-header"><h2 class="card-title">Recent imports</h2><a class="card-sub" href="#/map">Map new transactions</a></div>' +
         (imps.length ? '<div class="table-scroll"><table class="data-table"><thead><tr><th>Imported</th><th>File</th><th>Account</th><th>Covers</th><th class="num">Added</th><th class="num">Already there</th><th>Status</th><th></th></tr></thead><tbody>' +
           imps.map(function (r) { return '<tr data-href="#/imports/' + encodeURIComponent(r.id) + '"><td>' + date(r.Created) + '</td><td><b>' + esc(r.FileName) + '</b>' + sample(r) + '<small>' + esc(r.Source) + ' · ' + esc(r.Format) + '</small></td><td>' + esc(nm(r.AccountID)) + '</td><td class="nowrap">' + date(r.DateFrom) + ' to ' + date(r.DateTo) + '</td><td class="num">' + esc(r.Added) + '</td><td class="num">' + esc(r.Duplicates) + '</td><td>' + badge(r.Status) + '</td><td>' + (r.Status !== 'Undone' && can('imports.run') ? '<button class="btn btn--ghost btn--sm" data-undo="' + esc(r.id) + '">Undo</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="text-muted">No imports yet.</p>') + '</section>';
       var box = $('[data-uploads]'), files = [];
@@ -904,7 +904,7 @@
           var p = f.preview;
           return '<div class="up-file' + (f.done ? ' is-done' : '') + '"><div class="up-head"><b>' + esc(f.file.name) + '</b><select class="form-control form-control--sm" data-upacc="' + i + '"' + (f.done ? ' disabled' : '') + '><option value="">Which account?</option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.acc ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
             (f.error ? '<p class="alert alert--error">' + esc(f.error) + '</p>' : '') +
-            (f.done ? '<p class="up-ok">' + ic('check') + ' ' + f.done.added + ' added, ' + f.done.duplicates + ' already there' + (f.done.uncategorised ? ', <a href="#/transactions?uncategorised=1">' + f.done.uncategorised + ' to sort</a>' : '') + '.</p>' :
+            (f.done ? '<p class="up-ok">' + ic('check') + ' ' + f.done.added + ' added, ' + f.done.duplicates + ' already there' + (f.done.uncategorised ? ', <a href="#/map">' + f.done.uncategorised + ' to map</a>' : '') + '.</p>' :
               p ? '<p class="up-sum">' + esc(p.format) + ' · ' + date(p.from) + ' to ' + date(p.to) + ' · <b>' + p.fresh + ' new</b>' + (p.duplicates ? ', ' + p.duplicates + ' already imported' : '') + (p.closed ? ', ' + p.closed + ' in closed months (skipped)' : '') + ' · in ' + money(p.moneyIn) + ', out ' + money(p.moneyOut) + (p.closing !== '' ? ' · closing balance ' + money(p.closing) : '') + '</p>' +
                 (p.warnings && p.warnings.length ? '<p class="text-muted">' + esc(p.warnings.join(' ')) + '</p>' : '') +
                 '<details><summary>Show the lines (' + p.total + ')</summary><div class="table-scroll"><table class="data-table data-table--sm"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>' +
@@ -1104,6 +1104,102 @@
     });
   }
 
+  /* ---- map transactions: every unmapped payee, grouped, mapped in one tap ---- */
+  function mapPage() {
+    setTitle('Map transactions');
+    return api('unmapped').then(function (d) {
+      setCount('map', d.count);
+      var cats = L('categories');
+      var catSel = function (g, i) { return '<select class="form-control form-control--sm" data-mcat="' + i + '"' + (d.canEdit ? '' : ' disabled') + '><option value="">Map to…</option>' + L('groups').map(function (gr) { var list = cats.filter(function (c) { return c.group === gr; }); return list.length ? '<optgroup label="' + esc(gr) + '">' + list.map(function (c) { return '<option value="' + esc(c.id) + '"' + (g.guess && g.guess.id === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</optgroup>' : ''; }).join('') + '</select>'; };
+      view.innerHTML = '<div class="page-intro"><div><h1>Map transactions</h1><p>Transactions with no category, grouped by payee. Choose where each payee belongs; keep "remember" ticked and next month\'s statements map themselves.</p></div><div class="toolbar-right"><a class="btn btn--ghost btn--sm" href="#/rules">' + ic('repeat') + ' Mapping rules</a></div></div>' +
+        (d.groups.length ? '<div class="map-sum"><b>' + d.count + '</b> unmapped transaction' + (d.count === 1 ? '' : 's') + ' from <b>' + d.groups.length + '</b> payee' + (d.groups.length === 1 ? '' : 's') + ' · ' + money(d.total) + (d.groups.some(function (g) { return g.guess; }) && d.canEdit ? '<button class="btn btn--primary btn--sm" data-mapall>Map all the suggested ones</button>' : '') + '</div>' +
+          '<div class="map-list">' + d.groups.map(function (g, i) {
+            return '<section class="map-card" data-g="' + i + '"><div class="map-head"><div class="map-who"><input class="form-control form-control--sm map-kw" data-mkw="' + i + '" value="' + esc(g.keyword) + '" title="Words that identify this payee" aria-label="Words that identify this payee"><small>' + g.count + ' transaction' + (g.count === 1 ? '' : 's') + ' · ' + amt(g.total) + ' · last ' + date(g.last) + (g.guess ? ' · <span class="map-guess">suggested: ' + esc(g.guess.name) + '</span>' : '') + '</small></div>' +
+              '<div class="map-act">' + catSel(g, i) + '<label class="choice-inline" title="Adds a mapping rule"><input type="checkbox" data-mrem="' + i + '" checked> Remember</label><button class="btn btn--primary btn--sm" data-mgo="' + i + '"' + (d.canEdit ? '' : ' disabled') + '>Map ' + g.count + '</button></div></div>' +
+              '<ul class="map-lines">' + g.lines.map(function (l) { return '<li><span>' + date(l.date) + '</span><span>' + esc(l.desc) + '</span><span>' + esc(nm(l.account)) + '</span><span class="num">' + amt(l.amount) + '</span></li>'; }).join('') + (g.count > g.lines.length ? '<li class="more">and ' + (g.count - g.lines.length) + ' more</li>' : '') + '</ul></section>';
+          }).join('') + '</div>'
+        : '<div class="empty">' + ic('check') + '<p><b>Everything is mapped.</b> Every transaction has a category.</p><a class="btn btn--ghost btn--sm" href="#/month">See the month</a></div>');
+      var mapOne = function (i) {
+        var g = d.groups[i], cat = $('[data-mcat="' + i + '"]').value; if (!cat) { toast('Choose a category for ' + g.keyword + '.', 'bad'); return Promise.resolve(false); }
+        var card = $('[data-g="' + i + '"]'); card.classList.add('is-busy');
+        return api('mapGroup', { ids: g.ids, categoryId: cat, keyword: $('[data-mkw="' + i + '"]').value.trim() || g.keyword, remember: $('[data-mrem="' + i + '"]').checked }).then(function (r) {
+          card.classList.add('is-done'); card.innerHTML = '<p class="up-ok">' + ic('check') + ' ' + esc(g.keyword) + ': ' + r.mapped + ' mapped to ' + esc((cats.find(function (c) { return c.id === cat; }) || {}).name) + (r.ruleId ? ', remembered' : '') + '.</p>'; setCount('map', r.left); return true;
+        }, function (x) { card.classList.remove('is-busy'); fail(x); return false; });
+      };
+      view.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-mgo]'); if (b) mapOne(Number(b.getAttribute('data-mgo')));
+        if (e.target.closest('[data-mapall]')) d.groups.reduce(function (p, g, i) { return p.then(function () { return g.guess && $('[data-mcat="' + i + '"]') && $('[data-mcat="' + i + '"]').value ? mapOne(i) : null; }); }, Promise.resolve()).then(function () { toast('Suggested payees mapped'); });
+      });
+    });
+  }
+  function setCount(r, n) { var el = $('[data-count="' + r + '"]'); if (el) { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; } }
+
+  /* ---- speak (or type) goals and tasks: parsed on this device, confirmed before anything is saved ---- */
+  var VOICE = { rec: null, on: false };
+  function voiceSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function setupVoice() {
+    if (!can('goals.edit') || !window.LLParse) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'voice-fab'; b.id = 'voice-fab'; b.setAttribute('aria-label', 'Speak your goals and tasks'); b.title = 'Speak your goals and tasks';
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+    document.body.appendChild(b);
+    b.addEventListener('click', function () { openVoice(); });
+  }
+  function openVoice(prefill) {
+    var m = modal('<div class="voice"><div class="modal-head"><h2 class="modal-title">Say your goals and tasks</h2><button type="button" class="icon-btn" data-close aria-label="Close">' + ic('close') + '</button></div>' +
+      '<p class="text-muted">Speak naturally, in English. For example: <i>"I want to save R30 000 by June, remind me to move R2 000 every payday, and run 10 km by the end of the year, gym every Monday."</i></p>' +
+      '<div class="voice-rec"><button type="button" class="mic' + (voiceSupported() ? '' : ' is-off') + '" data-mic aria-label="Start recording"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span data-micstate>' + (voiceSupported() ? 'Tap the microphone and speak' : 'Type below, or use the microphone on your phone\'s keyboard') + '</span></div>' +
+      '<textarea class="form-control" rows="4" data-said placeholder="Or type it here…">' + esc(prefill || '') + '</textarea>' +
+      '<div class="btn-row"><button type="button" class="btn btn--primary" data-understand>Show me what you understood</button></div><div data-suggest></div></div>', 'modal--lg');
+    var said = $('[data-said]', m.el), st = $('[data-micstate]', m.el), mic = $('[data-mic]', m.el), items = [];
+    var stop = function () { if (VOICE.rec) try { VOICE.rec.stop(); } catch (e) { /* stopped */ } VOICE.on = false; mic.classList.remove('is-on'); };
+    mic.addEventListener('click', function () {
+      if (!voiceSupported()) { said.focus(); return; }
+      if (VOICE.on) { stop(); return; }
+      var R = window.SpeechRecognition || window.webkitSpeechRecognition, rec = VOICE.rec = new R(), base = said.value ? said.value.trim() + ' ' : '';
+      rec.lang = 'en-ZA'; rec.continuous = true; rec.interimResults = true;
+      rec.onresult = function (e) { var fin = '', tmp = ''; for (var i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' '; else tmp += e.results[i][0].transcript; } said.value = (base + fin + tmp).trim(); };
+      rec.onerror = function (e) { st.textContent = e.error === 'not-allowed' ? 'Allow the microphone for this site, or type instead.' : 'Could not hear that. Try again or type.'; stop(); };
+      rec.onend = function () { if (VOICE.on) { VOICE.on = false; mic.classList.remove('is-on'); st.textContent = 'Got it. Tap again to add more, or check below.'; understand(); } };
+      try { rec.start(); VOICE.on = true; mic.classList.add('is-on'); st.textContent = 'Listening… tap again when you are done'; } catch (e) { st.textContent = 'The microphone could not start. Type instead.'; }
+    });
+    var KL = { tasks: 'Steps to tick off', number: 'Reach a number', save: 'Save an amount', debt: 'Pay off a debt', limit: 'Spend less', once: 'Get it done' };
+    var understand = function () {
+      items = LLParse.parse(said.value, { accounts: L('accounts'), debtKinds: L('debtKinds'), categories: L('categories') });
+      var box = $('[data-suggest]', m.el);
+      if (!items.length) { box.innerHTML = '<p class="text-muted">Nothing to add yet. Try "I want to…" for a goal or "remind me to…" for a task.</p>'; return; }
+      box.innerHTML = '<h3 class="mini-h">Did you mean…</h3><div class="sugg-cards">' + items.map(function (it, i) {
+        var extra = it.type === 'goal' ? (KL[it.kind] + (it.target ? ': ' + (it.kind === 'number' ? it.target + ' ' + (it.unit || '') : money(it.target)) : '') + (it.accountId ? ' · ' + nm(it.accountId) : '') + (it.categoryId ? ' · ' + nm(it.categoryId) : '')) : (it.repeat !== 'Never' ? 'repeats ' + it.repeat.toLowerCase() : 'once') + (it.goalRef !== undefined ? ' · for: ' + items[it.goalRef].title : '');
+        return '<label class="sugg-card sugg-card--' + it.type + '"><input type="checkbox" data-take="' + i + '" checked><span class="sugg-body"><span class="sugg-type">' + (it.type === 'goal' ? ic('target', 'ic-xs') + ' Goal · ' + esc(it.area) : ic('check', 'ic-xs') + ' Task') + '</span>' +
+          '<input class="form-control form-control--sm" data-title="' + i + '" value="' + esc(it.title) + '"><small>' + esc(extra) + '</small><span class="sugg-when"><span>' + (it.type === 'goal' ? 'Finish by' : 'When') + '</span><input class="form-control form-control--sm" type="date" data-due="' + i + '" value="' + esc(it.due || '') + '"></span></span></label>';
+      }).join('') + '</div><div class="btn-row"><button type="button" class="btn btn--primary" data-yes>Yes, add ' + (items.length === 1 ? 'it' : 'these') + '</button><span class="text-muted">You can change any of them later.</span></div>';
+    };
+    $('[data-understand]', m.el).addEventListener('click', understand);
+    m.el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) stop();
+      if (!e.target.closest('[data-yes]')) return;
+      var btn = e.target.closest('[data-yes]'); btn.disabled = true;
+      var ids = {}, added = { goal: 0, task: 0 };
+      items.reduce(function (p, it, i) {
+        return p.then(function () {
+          if (!$('[data-take="' + i + '"]', m.el).checked) return;
+          var title = $('[data-title="' + i + '"]', m.el).value.trim(), due = $('[data-due="' + i + '"]', m.el).value; if (!title) return;
+          if (it.type === 'goal') {
+            var g = { Title: title, Area: it.area, Measure: GOAL_KINDS[it.kind].measure, Due: due, Horizon: horizonFor(due), Year: due ? Number(due.slice(0, 4)) : '', Start: today(), Status: 'Not started' };
+            if (it.kind === 'number') { g.Target = it.target; g.Unit = it.unit; g.StartValue = 0; g.Current = 0; }
+            if (it.kind === 'save') { g.Target = it.target; g.StartValue = 0; if (it.accountId) g.AccountID = it.accountId; else g.Measure = 'Tasks completed'; }
+            if (it.kind === 'limit') { g.Target = it.target; if (it.categoryId) g.CategoryID = it.categoryId; else g.Measure = 'Tasks completed'; }
+            if (it.kind === 'debt') { if (it.accountId) g.AccountID = it.accountId; else g.Measure = 'Tasks completed'; }
+            return api('save', { entity: 'goals', data: g }).then(function (r) { ids[i] = r.id; added.goal++; });
+          }
+          return api('save', { entity: 'tasks', data: { Title: title, Due: due, Repeat: it.repeat, GoalID: it.goalRef !== undefined && ids[it.goalRef] ? ids[it.goalRef] : '' } }).then(function () { added.task++; });
+        });
+      }, Promise.resolve()).then(function () {
+        m.close(); refreshLists();
+        toast('Added ' + [added.goal ? added.goal + ' goal' + (added.goal === 1 ? '' : 's') : '', added.task ? added.task + ' task' + (added.task === 1 ? '' : 's') : ''].filter(Boolean).join(' and '));
+        rerender();
+      }, function (x) { btn.disabled = false; fail(x); });
+    });
+  }
   /* ---------------- per-record screens ---------------- */
   var DETAIL = {
     accounts: function (r, d) {
@@ -1397,7 +1493,8 @@
     insights: 'Recurring payments, subscriptions, fees, where cutting back pays most, the next three months, and your debt-free date.',
     accounts: 'Your bank accounts, cards, loans, savings and stokvel, with balances from the statements.',
     categories: 'How money is grouped and counted. Card payments and moves between your own accounts are transfers, so nothing counts twice.',
-    rules: 'The words Life Ledger looks for to categorise. The longest match wins; priority breaks ties.',
+    map: 'Transactions without a category, grouped by payee. Map a payee once and tick remember: next month it maps itself.',
+    rules: 'Mapping rules: the words Life Ledger looks for to categorise. The longest match wins; priority breaks ties.',
     plan: 'Your year on one page: goals per area of life, the quarters, and tasks month by month.',
     goals: 'Goals from life vision to this month, each with a why, a measure and tasks. The line on each bar shows where you should be by now.',
     tasks: 'The steps. Repeating ones come back when you finish them.',
@@ -1407,7 +1504,7 @@
   };
   var TOUR = null;
   function tourSteps() {
-    var steps = [{ title: 'Welcome to Life Ledger', text: 'Your money and your goals in one place. A one-minute tour of what is here.' }];
+    var steps = [{ title: 'Welcome to Life Ledger', text: 'Your money and your goals in one place. A one-minute tour of what is here.' }, { el: $('#voice-fab'), title: 'Just say it', text: 'Tap the microphone and say your goals and tasks. Life Ledger shows what it understood and adds them when you say yes.' }];
     $$('#ops-nav a[href^="#/"]').forEach(function (a) {
       var r = a.getAttribute('href').slice(2); if (!TOUR_TEXT[r]) return;
       steps.push({ el: a, title: a.textContent.trim(), text: TOUR_TEXT[r], nav: true });
@@ -1616,7 +1713,7 @@
   /* ---------------- router ---------------- */
   var ROUTES = {
     dashboard: [dashboard, 'dashboard.view'], month: [monthPage, 'money.view'], reports: [reportsPage, 'reports.view'],
-    import: [importPage, 'imports.run'], transactions: [transactionsPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
+    import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
     accounts: ['accounts', 'money.view'], categories: ['categories', 'money.view'], rules: ['rules', 'money.view'], imports: ['imports', 'money.view'],
     plan: [planPage, 'goals.view'], goals: [goalsPage, 'goals.view'], tasks: [tasksPage, 'goals.view'], reviews: [reviewsPage, 'goals.view'], review: [reviewPage, 'goals.view'],
     team: [teamPage, 'users.view'], activity: [activityPage, 'audit.view'], settings: [settingsPage, 'settings.view'], account: [accountPage, null],
@@ -1681,7 +1778,8 @@
       warn.innerHTML = ic('info') + '<span><b>The backend needs updating.</b> In Apps Script: paste the latest LifeLedger-Backend.gs, Save, then Deploy, Manage deployments, Edit (pencil), Version: New version, Deploy.</span>';
       var ct = $('.app-content'); ct.insertBefore(warn, ct.firstChild);
     }
-    drawNav(); wireSearch(); setupBell(); maybeTour();
+    drawNav(); wireSearch(); setupBell(); setupVoice(); maybeTour();
+    if (can('money.view')) api('counts').then(function (c) { setCount('map', c.map); }, function () { /* older backend */ });
     $$('[data-start-tour]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); startTour(); }); });
     window.addEventListener('hashchange', function () { route(); });
     route();

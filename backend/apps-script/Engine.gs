@@ -453,6 +453,7 @@ function search_(b) {
 }
 
 Object.assign(ACTIONS, {
+  counts: b => { const u = requireUser_(b.token); return { map: can_(u, 'money.view') ? readTable_('Transactions').filter(t => !t.CategoryID).length : 0 }; },
   list: listRecords_,
   get: getRecord_,
   save: saveRecord_,

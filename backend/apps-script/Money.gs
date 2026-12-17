@@ -153,11 +153,37 @@ function ruleSuggestions_(user, limit) {
   const groups = {};
   readTable_('Transactions').filter(t => !t.CategoryID).forEach(t => {
     const k = merchantKey_(t.Description);
-    const g = groups[k] || (groups[k] = { keyword: k, count: 0, total: 0, example: plain_(t.Description), last: '' });
+    const g = groups[k] || (groups[k] = { keyword: k, count: 0, total: 0, example: plain_(t.Description), last: '', ids: [], lines: [] });
     g.count++; g.total += num_(t.Amount); const d = ymd_(t.Date); if (d > g.last) g.last = d;
+    g.ids.push(String(t.TxID)); if (g.lines.length < 5) g.lines.push({ id: String(t.TxID), date: d, desc: plain_(t.Description), amount: num_(t.Amount), account: t.AccountID });
   });
   return Object.keys(groups).map(k => Object.assign(groups[k], { total: round2_(groups[k].total), guess: guessCategory_(k, groups[k].total) }))
     .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total)).slice(0, limit || 12);
+}
+/** The mapping page: every unmapped payee group with its transactions, plus the groups already mapped by hand often. */
+function unmapped_(b) {
+  const user = requirePerm_(b.token, 'money.view');
+  const groups = ruleSuggestions_(user, 1000);
+  return { groups, count: groups.reduce((s, g) => s + g.count, 0), total: round2_(groups.reduce((s, g) => s + g.total, 0)), canEdit: can_(user, 'money.edit') };
+}
+/** Maps a whole payee group in one go; with remember, a rule is added so next month's statements map themselves. */
+function mapGroup_(b) {
+  const user = requirePerm_(b.token, 'money.edit');
+  const cat = catMap_()[b.categoryId]; if (!cat) throw userError_('Choose a category.');
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 2000);
+  if (!ids.length) throw userError_('Nothing to map.');
+  let ruleId = '';
+  if (b.remember) { ruleId = addRule_(b.keyword, b.categoryId, user); RULES_ = null; }
+  const accs = {}; readTable_('Accounts').forEach(a => { accs[a.AccountID] = a; });
+  const ups = {}; let skipped = 0;
+  readTable_('Transactions').forEach(t => {
+    if (ids.indexOf(String(t.TxID)) === -1) return;
+    if (isClosed_(t.AccountID, period_(t.Date))) { skipped++; return; }
+    ups[t.TxID] = { CategoryID: b.categoryId, RuleID: ruleId, Manual: ruleId ? '' : 'yes', Flag: flagFor_(t, cat, accs[t.AccountID]), Reviewed: 'yes' };
+  });
+  const n = writeMany_(entity_('transactions'), ups);
+  log_(user.Email, 'payee_mapped', ruleId || plain_(cat.Name), String(b.keyword).slice(0, 60) + ' → ' + plain_(cat.Name) + ' (' + n + ')');
+  return { mapped: n, skipped, ruleId, left: readTable_('Transactions').filter(t => !t.CategoryID).length };
 }
 /** A first guess from common South African payees, only among categories that exist. */
 const KNOWN_PAYEES = [
@@ -616,6 +642,8 @@ Object.assign(ACTIONS, {
   recategorise: recategorise_,
   createRules: createRules_,
   findTransfers: findTransfers_,
+  unmapped: unmapped_,
+  mapGroup: mapGroup_,
   monthReport: monthReport_,
   budgetSheet: budgetSheet_,
   saveBudgets: saveBudgets_,

@@ -135,6 +135,17 @@ async function firstSignIn(email, temp, pw) {
   ok(!(await must('list', { token: T, entity: 'transactions', month: PM })).rows.some(t => /TAKEALOT/.test(t.Description)), 'undo removes the import\'s transactions');
   ok(await refused('undoImport', { token: T, id: gap.importId }), 'cannot undo twice');
 
+  console.log('Mapping page');
+  await must('importStatement', { token: T, accountId: chq, fileName: 'map.csv', content: [D(21) + ',POS PURCHASE MAKERS MARKET 01,-120.00,', D(22) + ',POS PURCHASE MAKERS MARKET 02,-80.00,'].join('\n') });
+  const um = await must('unmapped', { token: T });
+  const mk = um.groups.find(g => /MAKERS MARKET/.test(g.keyword));
+  ok(mk && mk.count === 2 && mk.ids.length === 2 && mk.lines.length === 2, 'unmapped transactions grouped by payee');
+  ok((await must('counts', { token: T })).map === um.count, 'menu count matches');
+  const mg = await must('mapGroup', { token: T, ids: mk.ids, categoryId: C('Shopping'), keyword: mk.keyword, remember: true });
+  ok(mg.mapped === 2 && !!mg.ruleId && mg.left === um.count - 2, 'mapping a payee maps all its transactions and remembers it');
+  ok((await must('previewStatement', { token: T, accountId: chq, fileName: 'n.csv', content: D(23) + ',POS PURCHASE MAKERS MARKET 77,-50.00,' })).rows[0].category === 'Shopping', 'the next statement maps itself');
+  ok(await refused('mapGroup', { token: T, ids: mk.ids, categoryId: '' }), 'a category is required');
+
   console.log('Transfers and bulk');
   const sav = (await must('save', { token: T, entity: 'accounts', data: { Name: 'Test Savings', Type: 'Savings', OpeningBalance: 0, OpeningDate: pmY + '-' + pmM + '-01' } })).id;
   await must('importStatement', { token: T, accountId: chq, fileName: 'mv.csv', content: D(15) + ',MOVE MONEY,-500.00,12712.60' });
