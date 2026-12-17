@@ -577,7 +577,7 @@ function revokeSessions_(email) {
 const APP = {
   name: 'Life Ledger',
   short: 'Life Ledger',
-  version: '1.1.0',
+  version: '1.2.0',
   sessionDays: 7,
   privilegedSessionHours: 12,
   codeMinutes: 15,
@@ -595,6 +595,7 @@ const TABS = {
     'Reviewed', 'Updated', 'Demo'],
   Categories: ['CategoryID', 'Created', 'Name', 'Group', 'Kind', 'Budget', 'Need', 'Flag', 'Color', 'Order', 'Status', 'Notes', 'Updated', 'Demo'],
   Rules: ['RuleID', 'Created', 'Keyword', 'Match', 'CategoryID', 'AccountID', 'Direction', 'Priority', 'Hits', 'LastHit', 'Status', 'Notes', 'Updated', 'Demo'],
+  Expenses: ['ExpenseID', 'Created', 'Name', 'CategoryID', 'Amount', 'Repeat', 'Month', 'Day', 'AccountID', 'Match', 'Overrides', 'Status', 'Notes', 'Updated', 'Demo'],
   Budgets: ['BudgetID', 'Created', 'Month', 'CategoryID', 'Amount', 'Notes', 'Updated', 'Demo'],
   Imports: ['ImportID', 'Created', 'Source', 'FileName', 'FileID', 'AccountID', 'Format', 'Rows', 'Added', 'Duplicates', 'Skipped', 'DateFrom', 'DateTo', 'OpeningBalance',
     'ClosingBalance', 'Status', 'Message', 'By', 'Demo'],
@@ -1286,6 +1287,7 @@ const CAT_FLAGS = ['', 'Debit order', 'Reduce', 'Watch', 'Essential'];
 const MATCHES = ['Contains', 'Starts with', 'Whole word', 'Exact'];
 const DIRECTIONS = ['Any', 'Money in', 'Money out'];
 const ACTIVE = ['Active', 'Hidden'];
+const EXPENSE_REPEATS = ['Every month', 'One month only'];
 const RULE_STATUSES = ['Active', 'Off'];
 const ACC_STATUSES = ['Active', 'Closed'];
 const YESNO = ['yes', 'no'];
@@ -1316,6 +1318,9 @@ const ENTITIES = {
   rules: { tab: 'Rules', id: 'RuleID', prefix: 'RULE-', view: 'money.view', edit: 'money.edit', title: r => '"' + String(r.Keyword).replace(/^'/, '') + '"',
     fields: { Keyword: ['text', { req: 1, max: 80 }], Match: ['enum', { opts: MATCHES, def: 'Contains' }], CategoryID: ['ref', { to: 'categories', req: 1 }], AccountID: ['ref', { to: 'accounts' }],
       Direction: ['enum', { opts: DIRECTIONS, def: 'Any' }], Priority: ['num'], Status: ['enum', { opts: RULE_STATUSES, def: 'Active' }], Notes: ['long', { max: 300 }] } },
+  expenses: { tab: 'Expenses', id: 'ExpenseID', prefix: 'EXP-', view: 'money.view', edit: 'money.edit', title: r => plain_(r.Name),
+    fields: { Name: ['text', { req: 1, max: 80 }], CategoryID: ['ref', { to: 'categories', req: 1 }], Amount: ['money', { req: 1 }], Repeat: ['enum', { opts: EXPENSE_REPEATS, def: 'Every month' }],
+      Month: ['month'], Day: ['num'], AccountID: ['ref', { to: 'accounts' }], Match: ['text', { max: 60 }], Status: ['enum', { opts: ACTIVE, def: 'Active' }], Notes: ['long', { max: 300 }] } },
   budgets: { tab: 'Budgets', id: 'BudgetID', prefix: 'BUD-', view: 'money.view', edit: 'money.edit', title: r => r.Month + ' budget',
     fields: { Month: ['month', { req: 1 }], CategoryID: ['ref', { to: 'categories', req: 1 }], Amount: ['money', { req: 1 }], Notes: ['long', { max: 300 }] } },
   imports: { tab: 'Imports', id: 'ImportID', prefix: 'IMP-', view: 'money.view', edit: '__never', title: r => String(r.FileName).replace(/^'/, ''), fields: {} },
@@ -1529,6 +1534,13 @@ function beforeSave_(name, c, existing, user, d) {
   if (name === 'budgets') {
     const m = plain_(c.Month || (existing && existing.Month)), cat = c.CategoryID || (existing && existing.CategoryID);
     if (readTable_('Budgets').some(x => plain_(x.Month) === m && x.CategoryID === cat && (!existing || x.BudgetID !== existing.BudgetID))) throw userError_('There is already a budget for this category in ' + m + '. Change that one instead.');
+  }
+  if (name === 'expenses') {
+    if ('Day' in c && c.Day !== '' && !(Number.isInteger(Number(c.Day)) && Number(c.Day) >= 1 && Number(c.Day) <= 31)) throw userError_('The day it goes off is a number from 1 to 31.');
+    const rep = c.Repeat || (existing && existing.Repeat) || 'Every month';
+    if (!c.Month && !(existing && plain_(existing.Month))) c.Month = period_(new Date());
+    if (c.Month) c.Month = "'" + String(c.Month).replace(/^'/, '');
+    if (rep === 'One month only' && !plain_(c.Month || (existing && existing.Month))) throw userError_('Choose the month for a once-off expense.');
   }
   if (name === 'goals' && c.ParentID && existing && c.ParentID === existing.GoalID) throw userError_('A goal cannot be part of itself.');
   if (name === 'goals' && !c.Year && !(existing && existing.Year) && (c.Horizon || (existing && existing.Horizon) || 'This year') !== 'Life vision') { const due = c.Due || (existing && ymd_(existing.Due)); c.Year = due ? Number(String(due).slice(0, 4)) : new Date().getFullYear(); }
@@ -2282,8 +2294,25 @@ function monthTotals_(month, txs) {
   return t;
 }
 /** Budget per category for a month: a month's own budget line, otherwise the category's usual budget. */
+/* =====================================================================
+ * Monthly expenses: the bills you expect to pay (rent R3 350, phone R399 ...), typed in once.
+ * They are the budget for their category; a one-month amount changes just that month.
+ * ===================================================================== */
+function overrides_(x) { try { const o = JSON.parse(String(x.Overrides || '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+/** The expenses that apply in a month, with that month's amount. */
+function expensesFor_(month) {
+  return readTable_('Expenses').filter(x => x.Status !== 'Hidden').map(x => {
+    const from = plain_(x.Month), once = x.Repeat === 'One month only';
+    if (once ? from !== month : (from && from > month)) return null;
+    const o = overrides_(x), amount = month in o ? num_(o[month]) : num_(x.Amount);
+    return { x, amount, usual: num_(x.Amount), changed: month in o && !once };
+  }).filter(Boolean);
+}
+function plannedFor_(month) { const m = {}; expensesFor_(month).forEach(e => { m[e.x.CategoryID] = (m[e.x.CategoryID] || 0) + e.amount; }); return m; }
+
 function budgetsFor_(month) {
   const m = {}; readTable_('Categories').forEach(c => { if (num_(c.Budget)) m[c.CategoryID] = num_(c.Budget); });
+  const pl = plannedFor_(month); Object.keys(pl).forEach(k => { m[k] = round2_(pl[k]); });
   readTable_('Budgets').forEach(b => { if (plain_(b.Month) === month) m[b.CategoryID] = num_(b.Amount); });
   return m;
 }
@@ -2385,9 +2414,57 @@ function budgetSheet_(b) {
   const lines = readTable_('Categories').filter(c => c.Status !== 'Hidden' && c.Kind !== 'Transfer' && c.Kind !== 'Ignore')
     .sort((x, y) => KINDS.indexOf(x.Kind) - KINDS.indexOf(y.Kind) || GROUPS.indexOf(x.Group) - GROUPS.indexOf(y.Group) || (num_(x.Order) - num_(y.Order)))
     .map(c => ({ id: c.CategoryID, name: plain_(c.Name), group: c.Group, kind: c.Kind, usual: c.Budget === '' ? '' : num_(c.Budget), month: c.CategoryID in own ? own[c.CategoryID] : '',
-      avg3: round2_(prev.reduce((s, p) => s + used_(c, p[c.CategoryID] || 0), 0) / 3) }));
+      avg3: round2_(prev.reduce((s, p) => s + used_(c, p[c.CategoryID] || 0), 0) / Math.max(1, prev.filter(p => Object.keys(p).length).length)) }));
+  const pl = plannedFor_(month); lines.forEach(l => { l.planned = l.id in pl ? round2_(pl[l.id]) : ''; });
   return { month, lines };
 }
+
+/** The Monthly expenses page: each expense this month, what was paid, and planned against actual per category. */
+function expensePlan_(b) {
+  const user = requirePerm_(b.token, 'money.view');
+  const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? String(b.month) : period_(new Date());
+  const txs = readTable_('Transactions'), cats = catMap_(), inMonth = txs.filter(t => period_(t.Date) === month);
+  const list = expensesFor_(month), perCat = {}; list.forEach(e => { perCat[e.x.CategoryID] = (perCat[e.x.CategoryID] || 0) + (plain_(e.x.Match) ? 0 : 1); });
+  const now = period_(new Date()), today = new Date().getDate();
+  const items = list.map(e => {
+    const x = e.x, c = cats[x.CategoryID], kw = plain_(x.Match).toUpperCase();
+    let paid = null, paidOn = '';
+    if (kw || perCat[x.CategoryID] === 1) {
+      const hits = inMonth.filter(t => t.CategoryID === x.CategoryID && (!kw || String(t.Description).toUpperCase().indexOf(kw) !== -1));
+      paid = round2_(hits.reduce((s, t) => s + used_(c, num_(t.Amount)), 0)); hits.forEach(t => { const d = ymd_(t.Date); if (d > paidOn) paidOn = d; });
+    }
+    const day = Number(x.Day) || 0, a = e.amount;
+    const status = paid === null ? 'See category' : a && paid > a * 1.02 ? 'Over' : a && paid >= a * 0.98 ? 'Paid' : paid > 0 ? 'Part paid' : !a ? 'Skipped' : month < now || (month === now && day && day < today) ? 'Not paid yet' : 'Due';
+    return { id: x.ExpenseID, name: plain_(x.Name), categoryId: x.CategoryID, category: c ? plain_(c.Name) : '', group: c ? c.Group : '', kind: c ? c.Kind : '', amount: round2_(a), usual: round2_(e.usual), changed: e.changed,
+      repeat: x.Repeat || 'Every month', from: plain_(x.Month), day: day || '', accountId: x.AccountID || '', match: plain_(x.Match), notes: plain_(x.Notes), paid, paidOn, status };
+  }).sort((p, q) => (p.day || 99) - (q.day || 99) || q.amount - p.amount);
+  const bud = budgetsFor_(month), tot = monthTotals_(month, txs), prev = [1, 2, 3].map(n => monthTotals_(monthShift_(month, -n), txs)), planned = plannedFor_(month);
+  const lines = readTable_('Categories').filter(c => c.Kind !== 'Transfer' && c.Kind !== 'Ignore').map(c => {
+    const id = c.CategoryID, budget = round2_(bud[id] || 0), actual = round2_(used_(c, tot[id] || 0));
+    const used = prev.filter(p => Object.keys(p).length), avg3 = used.length ? round2_(used.reduce((s, p) => s + used_(c, p[id] || 0), 0) / used.length) : 0;
+    return { id, name: plain_(c.Name), kind: c.Kind, group: c.Group, budget, fromExpenses: id in planned, actual, diff: c.Kind === 'Income' ? round2_(actual - budget) : round2_(budget - actual), avg3, avgMonths: used.length };
+  }).filter(l => l.budget || l.actual || l.avg3).sort((p, q) => KINDS.indexOf(p.kind) - KINDS.indexOf(q.kind) || q.budget - p.budget || q.actual - p.actual);
+  const sum = (f, k) => round2_(lines.filter(f).reduce((s, l) => s + l[k], 0));
+  const out = l => l.kind !== 'Income', inc = l => l.kind === 'Income';
+  return { month, label: monthLabel_(month), items, lines,
+    totals: { planned: round2_(items.reduce((s, i) => s + i.amount, 0)), paid: round2_(items.reduce((s, i) => s + (i.paid || 0), 0)),
+      budgetOut: sum(out, 'budget'), actualOut: sum(out, 'actual'), avgOut: sum(out, 'avg3'), budgetIn: sum(inc, 'budget'), actualIn: sum(inc, 'actual'), avgIn: sum(inc, 'avg3') },
+    canEdit: can_(user, 'money.edit') };
+}
+/** A different amount for one month only (blank goes back to the usual amount). */
+function setExpenseMonth_(b) {
+  const user = requirePerm_(b.token, 'money.edit');
+  const x = mustFind_(entity_('expenses'), b.id), month = String(b.month || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw userError_('Month looks like 2027-01.');
+  const o = overrides_(x);
+  if (b.amount === '' || b.amount === null || b.amount === undefined) delete o[month];
+  else { const n = Number(String(b.amount).replace(/[\s,R]/g, '')); if (!isFinite(n) || n < 0) throw userError_('Amounts are 0 or more.'); if (x.Repeat === 'One month only') { writeCell_(entity_('expenses'), x.ExpenseID, 'Amount', round2_(n)); return { ok: true }; } o[month] = round2_(n); }
+  const keep = Object.keys(o).sort().slice(-36), clean = {}; keep.forEach(k => { clean[k] = o[k]; });
+  writeCell_(entity_('expenses'), x.ExpenseID, 'Overrides', JSON.stringify(clean));
+  log_(user.Email, 'expense_month_set', x.ExpenseID, month + ' ' + (b.amount === '' ? 'usual' : b.amount));
+  return { ok: true };
+}
+Object.assign(ACTIONS, { expensePlan: expensePlan_, setExpenseMonth: setExpenseMonth_ });
 
 /* =====================================================================
  * Reconcile and close a month
@@ -2863,9 +2940,14 @@ function upcoming_(days) {
     const x = g[k] || (g[k] = { name: titleCase_(merchantKey_(t.Description)), months: {}, last: '', amount: 0, income: num_(t.Amount) > 0, cat: c });
     x.months[m] = (x.months[m] || 0) + Math.abs(num_(t.Amount)); const d = ymd_(t.Date); if (d > x.last) { x.last = d; x.amount = Math.abs(num_(t.Amount)); }
   });
-  const out = [];
+  const out = [], plannedCats = {};
+  [period_(new Date(today)), monthShift_(period_(new Date(today)), 1)].forEach(m => expensesFor_(m).forEach(e => {
+    plannedCats[e.x.CategoryID] = 1; const day = Number(e.x.Day); if (!day || !e.amount) return;
+    const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1, Math.min(day, new Date(y, mo, 0).getDate()));
+    if (d.getTime() >= today && d.getTime() <= end) out.push({ date: ymd_(d), name: plain_(e.x.Name), amount: round2_(e.amount), kind: 'payment' });
+  }));
   Object.keys(g).forEach(k => {
-    const x = g[k]; const vals = Object.keys(x.months).map(m => x.months[m]); if (vals.length < 3) return;
+    const x = g[k]; if (!x.income && x.cat && plannedCats[x.cat.CategoryID]) return; const vals = Object.keys(x.months).map(m => x.months[m]); if (vals.length < 3) return;
     const avg = vals.reduce((a, v) => a + v, 0) / vals.length; if (!vals.every(v => Math.abs(v - avg) <= Math.max(30, avg * 0.2))) return;
     if (!x.income && !(x.cat && (x.cat.Flag === 'Debit order' || x.cat.Kind === 'Debt repayment' || x.cat.Kind === 'Savings' || x.cat.Group === 'Subscriptions' || x.cat.Group === 'Housing'))) return;
     const ld = new Date(day_(x.last)); let nd = new Date(ld.getFullYear(), ld.getMonth() + 1, ld.getDate());
@@ -3365,6 +3447,8 @@ function loadDemo_() {
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));
   const lm = monthShift_(period_(today), -2);
   seedRow_('reviews', { Type: 'Monthly', Period: "'" + lm, Score: 7, Wins: 'Sample: kept to the grocery budget; finished module 1.', Lessons: 'Sample: dining out crept up when work got busy.', Focus: 'Sample: cook on Sundays; move savings on payday; book the 10 km race.', MoneyNotes: 'Sample: R600 over on dining out.', Gratitude: 'Sample: family, health, a steady job.', Status: 'Done', Snapshot: JSON.stringify(reviewData_('Monthly', lm, null)), Demo: 'yes' });
+  [['Sample: rent', 'Rent or bond', 6500, 1, 'RENT'], ['Sample: phone contract', 'Phone and data', 399, 3, ''], ['Sample: gym', 'Gym', 450, 5, ''], ['Sample: medical cover', 'Insurance', 1650, 1, ''], ['Sample: groceries', 'Groceries', 3200, '', ''], ['Sample: taxi and petrol', 'Transport', 1800, '', ''], ['Sample: money for home', 'Family support', 1500, 25, '']]
+    .forEach(e => { if (cat(e[1])) seedRow_('expenses', { Name: e[0], CategoryID: cat(e[1]), Amount: e[2], Repeat: 'Every month', Month: "'" + monthShift_(period_(today), -6), Day: e[3], Match: e[4], Status: 'Active', Demo: 'yes' }); });
   // sample Google Calendar events, only in the in-browser demo (never written to a real calendar)
   if (typeof BROWSER_DEMO_ !== 'undefined') {
     const cal = CalendarApp.getDefaultCalendar(), at = (n, h, m) => { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, h, m || 0); return d; };
@@ -3377,7 +3461,7 @@ function loadDemo_() {
 
 function removeDemo_() {
   let n = 0;
-  ['Transactions', 'Imports', 'Balances', 'Reconciliations', 'Accounts', 'Budgets', 'Goals', 'Tasks', 'CheckIns', 'Reviews', 'Rules'].forEach(tab => {
+  ['Transactions', 'Imports', 'Balances', 'Reconciliations', 'Accounts', 'Expenses', 'Budgets', 'Goals', 'Tasks', 'CheckIns', 'Reviews', 'Rules'].forEach(tab => {
     const col = TABS[tab].indexOf('Demo'); if (col === -1) return;
     withLock_(() => { n += deleteRowsWhere_(sheet_(tab), r => r[col] === 'yes') || 0; });
   });

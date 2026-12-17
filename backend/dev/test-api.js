@@ -9,6 +9,7 @@
 const BASE = process.argv[2] || 'http://127.0.0.1:8787';
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; console.log('  ok  ' + msg); } else { fail++; console.log('  FAIL ' + msg); } };
+function shiftM(k, n) { const [a, b] = k.split('-').map(Number); const d = new Date(a, b - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 async function call(action, body) { const r = await fetch(BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ action }, body || {})) }); return r.json(); }
 async function get(p) { return (await fetch(BASE + p)).json(); }
 async function must(action, body) { const r = await call(action, body); if (!r.ok) throw new Error(action + ': ' + r.error); return r.data; }
@@ -111,6 +112,22 @@ async function firstSignIn(email, temp, pw) {
   ok(rep2.lines.find(l => l.name === 'Rent or bond').status === 'Near limit' && rep2.lines.find(l => l.name === 'Salary').status === 'Received', 'statuses: near limit and received');
   ok(await refused('saveBudgets', { token: T, month: '2027-13', lines: [] }), 'bad month refused');
   ok(await refused('saveBudgets', { token: T, month: '', lines: [{ categoryId: C('Groceries'), amount: -5 }] }), 'negative budget refused');
+  console.log('Monthly expenses');
+  const ex1 = (await must('save', { token: T, entity: 'expenses', data: { Name: 'Rent', CategoryID: C('Rent or bond'), Amount: 6200, Day: 2, Match: 'landlord', Month: PM } })).id;
+  ok(await refused('save', { token: T, entity: 'expenses', data: { Name: 'Bad', CategoryID: C('Rent or bond'), Amount: 1, Day: 40 } }), 'a day after 31 is refused');
+  let ep = await must('expensePlan', { token: T, month: PM });
+  let it = ep.items.find(i => i.id === ex1);
+  ok(it.amount === 6200 && it.paid === 6000 && it.status === 'Part paid', 'expense matched to its payment by the payee words (paid ' + it.paid + ', ' + it.status + ')');
+  ok(ep.lines.find(l => l.name === 'Rent or bond').budget === 6200 && ep.lines.find(l => l.name === 'Rent or bond').fromExpenses, 'the expense is the budget for its category (not the usual budget or the average)');
+  await must('setExpenseMonth', { token: T, id: ex1, month: PM, amount: 6000 });
+  ep = await must('expensePlan', { token: T, month: PM }); it = ep.items.find(i => i.id === ex1);
+  ok(it.amount === 6000 && it.usual === 6200 && it.changed && it.status === 'Paid', 'a one-month amount changes only that month');
+  ok((await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.find(i => i.id === ex1).amount === 6200, 'the next month keeps the usual amount');
+  ok((await must('expensePlan', { token: T, month: shiftM(PM, -1) })).items.every(i => i.id !== ex1), 'not planned before the month it starts');
+  await must('save', { token: T, entity: 'expenses', data: { Name: 'Car service', CategoryID: C('Transport'), Amount: 2500, Repeat: 'One month only', Month: shiftM(PM, 1) } });
+  ok((await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.some(i => i.name === 'Car service') && !(await must('expensePlan', { token: T, month: shiftM(PM, 2) })).items.some(i => i.name === 'Car service'), 'a once-off expense shows in its month only');
+  await must('setExpenseMonth', { token: T, id: ex1, month: PM, amount: '' });
+  ok((await must('expensePlan', { token: T, month: PM })).items.find(i => i.id === ex1).amount === 6200, 'blank goes back to the usual amount');
   const bs = await must('budgetSheet', { token: T, month: PM });
   ok(bs.lines.find(l => l.name === 'Groceries').month === 1500 && bs.lines.find(l => l.name === 'Groceries').usual === 400, 'budget sheet shows usual and month amounts');
 

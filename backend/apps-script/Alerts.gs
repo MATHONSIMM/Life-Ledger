@@ -87,9 +87,14 @@ function upcoming_(days) {
     const x = g[k] || (g[k] = { name: titleCase_(merchantKey_(t.Description)), months: {}, last: '', amount: 0, income: num_(t.Amount) > 0, cat: c });
     x.months[m] = (x.months[m] || 0) + Math.abs(num_(t.Amount)); const d = ymd_(t.Date); if (d > x.last) { x.last = d; x.amount = Math.abs(num_(t.Amount)); }
   });
-  const out = [];
+  const out = [], plannedCats = {};
+  [period_(new Date(today)), monthShift_(period_(new Date(today)), 1)].forEach(m => expensesFor_(m).forEach(e => {
+    plannedCats[e.x.CategoryID] = 1; const day = Number(e.x.Day); if (!day || !e.amount) return;
+    const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1, Math.min(day, new Date(y, mo, 0).getDate()));
+    if (d.getTime() >= today && d.getTime() <= end) out.push({ date: ymd_(d), name: plain_(e.x.Name), amount: round2_(e.amount), kind: 'payment' });
+  }));
   Object.keys(g).forEach(k => {
-    const x = g[k]; const vals = Object.keys(x.months).map(m => x.months[m]); if (vals.length < 3) return;
+    const x = g[k]; if (!x.income && x.cat && plannedCats[x.cat.CategoryID]) return; const vals = Object.keys(x.months).map(m => x.months[m]); if (vals.length < 3) return;
     const avg = vals.reduce((a, v) => a + v, 0) / vals.length; if (!vals.every(v => Math.abs(v - avg) <= Math.max(30, avg * 0.2))) return;
     if (!x.income && !(x.cat && (x.cat.Flag === 'Debit order' || x.cat.Kind === 'Debt repayment' || x.cat.Kind === 'Savings' || x.cat.Group === 'Subscriptions' || x.cat.Group === 'Housing'))) return;
     const ld = new Date(day_(x.last)); let nd = new Date(ld.getFullYear(), ld.getMonth() + 1, ld.getDate());

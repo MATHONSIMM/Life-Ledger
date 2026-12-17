@@ -37,11 +37,11 @@
   function tagStyle(c) { return c ? ' style="--tag:' + c + '"' : ''; }
   function tagDot(c, title) { return c ? '<i class="tag-dot"' + tagStyle(c) + (title ? ' title="' + esc(title) + '"' : '') + '></i>' : ''; }
   function initials(n) { return String(n || '?').replace(/\(.*?\)/g, '').trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); }
-  var BADGE = { active: ['Active', 'Done', 'On track', 'Balanced', 'Imported', 'Closed', 'Within', 'Received', 'Live', 'On'],
-    pending: ['Draft', 'Waiting', 'At risk', 'To do', 'Not started', 'Near limit', 'No statement balance', 'Pending', 'Reduce', 'Watch', 'Required'],
+  var BADGE = { active: ['Paid', 'Active', 'Done', 'On track', 'Balanced', 'Imported', 'Closed', 'Within', 'Received', 'Live', 'On'],
+    pending: ['Part paid', 'Due', 'Not paid yet', 'Draft', 'Waiting', 'At risk', 'To do', 'Not started', 'Near limit', 'No statement balance', 'Pending', 'Reduce', 'Watch', 'Required'],
     error: ['Overdue', 'Behind', 'Difference', 'Over', 'Short', 'Urgent', 'Suspended', 'Declined'],
     info: ['In progress', 'Open', 'High', 'Debit order', 'Essential', 'Nothing new', 'Demo'],
-    inactive: ['Hidden', 'Off', 'Dropped', 'Undone', 'Low', 'Normal', 'No transactions', 'No budget'] };
+    inactive: ['Skipped', 'See category', 'Hidden', 'Off', 'Dropped', 'Undone', 'Low', 'Normal', 'No transactions', 'No budget'] };
   function badge(s) { if (!s) return ''; var k = 'inactive'; Object.keys(BADGE).forEach(function (x) { if (BADGE[x].indexOf(s) !== -1) k = x; }); return '<span class="badge badge--' + k + '">' + esc(s) + '</span>'; }
   function toast(msg, kind) { var w = $('#toasts'); var t = document.createElement('div'); t.className = 'toast toast--' + (kind || 'ok'); t.textContent = msg; w.appendChild(t); setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 400); }, 3200); }
   function fail(e) { toast((e && e.message) || 'Something went wrong.', 'bad'); }
@@ -55,7 +55,7 @@
   /* ---------------- menu: top-level links and groups that open and close ---------------- */
   var NAV = [
     { top: ['dashboard', 'Dashboard', 'grid', 'dashboard.view'] },
-    { g: 'Finances', icon: 'money', items: [['month', 'This month', 'pie', 'money.view'], ['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
+    { g: 'Finances', icon: 'money', items: [['month', 'This month', 'pie', 'money.view'], ['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['expenses', 'Monthly expenses', 'list', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
       ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['reports', 'Reports', 'chart', 'reports.view'], ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Mapping rules', 'repeat', 'money.view']] },
     { g: 'Goals and plan', icon: 'target', items: [['goals', 'Goals', 'target', 'goals.view'], ['plan', 'Year plan', 'flag', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
     { top: ['tasks', 'Tasks', 'check', 'goals.view'] },
@@ -829,6 +829,78 @@
   }
 
   /* ---- budget editor ---- */
+  /* ---- monthly expenses: the bills you expect to pay, against what you actually paid ---- */
+  function expenseForm(x, month) {
+    x = x || {};
+    return new Promise(function (res) {
+      var cats = L('categories').filter(function (c) { return c.kind !== 'Transfer' && c.kind !== 'Ignore' && c.kind !== 'Income'; });
+      var m = modal('<h2 class="modal-title">' + (x.id ? 'Change expense' : 'Add an expense') + '</h2><form class="form-grid" data-exf>' +
+        '<div class="form-group"><label for="ex-name">What is it?</label><input id="ex-name" name="name" class="form-control" maxlength="80" required placeholder="Rent, phone contract, school fees" value="' + esc(x.name || '') + '"></div>' +
+        '<div class="form-group"><label for="ex-amt">Amount</label><input id="ex-amt" name="amount" class="form-control" type="number" step="0.01" min="0" inputmode="decimal" required value="' + esc(x.id ? x.usual : '') + '"></div>' +
+        '<div class="form-group"><label for="ex-cat">Category</label><select id="ex-cat" name="cat" class="form-control" required><option value="">Choose…</option>' + cats.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === x.categoryId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="form-group"><label for="ex-rep">How often</label><select id="ex-rep" name="rep" class="form-control"><option value="Every month">Every month</option><option value="One month only"' + (x.repeat === 'One month only' ? ' selected' : '') + '>Only in ' + esc(monthLabel(month)) + '</option></select></div>' +
+        '<div class="form-group"><label for="ex-day">Day it goes off <small>(optional)</small></label><input id="ex-day" name="day" class="form-control" type="number" min="1" max="31" inputmode="numeric" value="' + esc(x.day || '') + '"></div>' +
+        '<div class="form-group"><label for="ex-acc">Paid from <small>(optional)</small></label><select id="ex-acc" name="acc" class="form-control"><option value=""></option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === x.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="form-group span-2"><label for="ex-match">Words on your statement <small>(optional)</small></label><input id="ex-match" name="match" class="form-control" maxlength="60" placeholder="For example the landlord\'s name" value="' + esc(x.match || '') + '"><small class="text-muted">Use this when one category has several expenses, so each payment is matched to the right one.</small></div>' +
+        '<div class="modal-actions">' + (x.id ? '<button type="button" class="btn btn--ghost btn--danger" data-exdel>Remove</button>' : '') + '<button type="button" class="btn btn--ghost" data-close>Cancel</button><button class="btn btn--primary">' + (x.id ? 'Save' : 'Add expense') + '</button></div></form>', 'modal--sm');
+      var f = $('[data-exf]', m.el);
+      m.el.addEventListener('click', function (e) {
+        if (e.target.hasAttribute('data-close')) res(false);
+        if (e.target.closest('[data-exdel]')) confirmBox('Remove ' + x.name + ' from your monthly expenses?', 'Remove').then(function (y) { if (y) api('remove', { entity: 'expenses', id: x.id }).then(function () { m.close(); toast(x.name + ' removed'); res(true); }).catch(fail); });
+      });
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var d = { Name: f.name.value.trim(), Amount: f.amount.value, CategoryID: f.cat.value, Repeat: f.rep.value, Day: f.day.value, AccountID: f.acc.value, Match: f.match.value.trim() };
+        if (!x.id || d.Repeat === 'One month only') d.Month = month;
+        if (x.id) d.id = x.id;
+        f.querySelector('.btn--primary').disabled = true;
+        api('save', { entity: 'expenses', data: d }).then(function () { m.close(); toast(d.Name + (x.id ? ' saved' : ' added')); res(true); }).catch(function (err) { f.querySelector('.btn--primary').disabled = false; fail(err); });
+      });
+    });
+  }
+  function expensesPage() {
+    setTitle('Monthly expenses');
+    var month = q('m') || thisMonth();
+    return api('expensePlan', { month: month }).then(function (d) {
+      var t = d.totals, canEdit = d.canEdit, months = [shiftMonth(thisMonth(), 2), shiftMonth(thisMonth(), 1), thisMonth(), shiftMonth(thisMonth(), -1), shiftMonth(thisMonth(), -2), shiftMonth(thisMonth(), -3)];
+      var left = t.budgetIn - t.budgetOut;
+      var diffCell = function (v) { return '<td class="num ' + (v < -0.5 ? 'neg' : v > 0.5 ? 'pos' : '') + '">' + (Math.abs(v) < 0.5 ? '–' : (v > 0 ? '+' : '') + money(v)) + '</td>'; };
+      view.innerHTML = '<div class="page-intro"><div><h1>Monthly expenses</h1><p>Type in what you expect to pay each month. These amounts are your budget, not the average of past months. Change an amount for just this month in the <b>' + esc(d.label) + '</b> column.</p></div><div class="toolbar-right">' + monthPicker(months, d.month, 'data-emonth') + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div></div>' +
+        '<div class="sum-strip">' + [['Planned this month', t.planned, 'out'], ['Paid so far', t.paid, 'save'], ['Still to pay', Math.max(0, t.planned - t.paid), 'debt'], ['Income planned', t.budgetIn, 'in'], ['Left after the plan', left, left < 0 ? 'neg' : 'left']]
+          .map(function (x) { return '<div class="sum sum--' + x[2] + '"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('') + '</div>' +
+        '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('list') + ' Your expenses for ' + esc(d.label) + '</h2><span class="card-sub">' + d.items.length + ' expense' + (d.items.length === 1 ? '' : 's') + ' · paid is read from your imported statements</span></div></div>' +
+        (d.items.length ? '<div class="table-scroll"><table class="data-table ex-table"><thead><tr><th>Expense</th><th class="num">Usual</th><th class="num">' + esc(d.label) + '</th><th class="num">Paid</th><th>Status</th><th></th></tr></thead><tbody>' +
+          d.items.map(function (i) {
+            return '<tr><td><b>' + esc(i.name) + '</b><small>' + esc(i.category) + (i.day ? ' · day ' + i.day : '') + (i.accountId ? ' · ' + esc(nm(i.accountId) || '') : '') + (i.repeat === 'One month only' ? ' · once-off' : '') + '</small></td>' +
+              '<td class="num text-muted">' + (i.repeat === 'One month only' ? '' : money(i.usual)) + '</td>' +
+              '<td class="num"><input class="form-control form-control--sm num-input" type="number" step="0.01" min="0" inputmode="decimal" data-exm="' + esc(i.id) + '" value="' + esc(i.amount) + '" aria-label="' + esc(i.name) + ' in ' + esc(d.label) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.changed ? '<small class="ex-changed">this month only · <button type="button" class="link-btn" data-exreset="' + esc(i.id) + '">back to usual</button></small>' : '') + '</td>' +
+              '<td class="num">' + (i.paid === null ? '<span class="text-muted">–</span>' : money(i.paid)) + (i.paidOn ? '<small>' + date(i.paidOn) + '</small>' : '') + '</td><td>' + badge(i.status) + '</td>' +
+              '<td>' + (canEdit ? '<button class="btn btn--ghost btn--sm" data-exedit="' + esc(i.id) + '">Edit</button>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' :
+          '<div class="empty">' + ic('list') + '<p>No expenses yet. Add your rent, phone, insurance, school fees and anything else you pay each month.</p>' + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div>') + '</section>' +
+        '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('scale') + ' Planned against actual, ' + esc(d.label) + '</h2><span class="card-sub">Planned comes from your expenses (or the Budget page); the average is the last 3 months you have data for</span></div><a class="card-sub" href="#/month?m=' + esc(d.month) + '">Open the month</a></div>' +
+        (d.lines.length ? '<div class="table-scroll"><table class="data-table"><thead><tr><th>Category</th><th class="num">Planned</th><th class="num">Actual</th><th class="num">Difference</th><th class="num">3-month average</th></tr></thead><tbody>' +
+          d.lines.map(function (l, n) { var prev = n ? d.lines[n - 1] : null;
+            return (!prev || prev.kind !== l.kind ? '<tr class="grp"><td colspan="5">' + esc(l.kind === 'Expense' ? 'Spending' : l.kind) + '</td></tr>' : '') +
+              '<tr data-href="#/transactions?m=' + esc(d.month) + '&cat=' + encodeURIComponent(l.id) + '"><td><b>' + esc(l.name) + '</b>' + (l.fromExpenses ? '<small>from your expenses</small>' : '') + '</td><td class="num">' + (l.budget ? money(l.budget) : '<span class="text-muted">–</span>') + '</td><td class="num">' + money(l.actual) + '</td>' + diffCell(l.diff) + '<td class="num text-muted">' + money(l.avg3) + '</td></tr>'; }).join('') +
+          '</tbody><tfoot><tr><th>Total spending</th><th class="num">' + money(t.budgetOut) + '</th><th class="num">' + money(t.actualOut) + '</th>' + diffCell(t.budgetOut - t.actualOut).replace('<td', '<th').replace('</td>', '</th>') + '<th class="num">' + money(t.avgOut) + '</th></tr></tfoot></table></div>' : '<p class="text-muted">Nothing planned or spent in this month yet.</p>') +
+        '<p class="text-muted ex-note">Difference: plus means less spent than planned (or more income than planned); minus means over.</p></section>';
+      var byId = {}; d.items.forEach(function (i) { byId[i.id] = i; });
+      var em = $('[data-emonth]'); if (em) em.addEventListener('change', function () { go('#/expenses?m=' + em.value); });
+      view.addEventListener('change', function (e) {
+        var inp = e.target.closest('[data-exm]'); if (!inp) return;
+        var i = byId[inp.getAttribute('data-exm')], v = inp.value;
+        if (v !== '' && Number(v) === i.amount) return;
+        api('setExpenseMonth', { id: i.id, month: d.month, amount: v === '' || (Number(v) === i.usual && i.repeat !== 'One month only') ? '' : v }).then(function () { toast(i.name + ': ' + (v === '' ? 'back to the usual amount' : money(v) + ' for ' + d.label)); rerender(); }).catch(fail);
+      });
+      view.addEventListener('click', function (e) {
+        if (e.target.closest('[data-exnew]')) expenseForm(null, d.month).then(function (ok) { if (ok) rerender(); });
+        var ed = e.target.closest('[data-exedit]'); if (ed) expenseForm(byId[ed.getAttribute('data-exedit')], d.month).then(function (ok) { if (ok) rerender(); });
+        var rs = e.target.closest('[data-exreset]'); if (rs) api('setExpenseMonth', { id: rs.getAttribute('data-exreset'), month: d.month, amount: '' }).then(function () { toast('Back to the usual amount'); rerender(); }).catch(fail);
+      });
+    });
+  }
+
   function budgetPage() {
     setTitle('Budget');
     var mode = q('m') ? 'month' : (S.listState.budgetMode || 'usual');
@@ -836,13 +908,13 @@
     return api('budgetSheet', { month: month }).then(function (d) {
       var canEdit = can('money.edit');
       var head = mode === 'usual' ? 'Usual monthly budget' : 'Budget for ' + monthLabel(d.month);
-      view.innerHTML = '<div class="page-intro"><div><h1>Budget</h1><p>Set a usual amount per category once. Change a single month when it is different (December, a holiday, a once-off). Give every rand a job: income minus everything planned should come to zero.</p></div><div class="toolbar-right"><div class="seg"><button class="seg-btn' + (mode === 'usual' ? ' on' : '') + '" data-mode="usual">Usual budget</button><button class="seg-btn' + (mode === 'month' ? ' on' : '') + '" data-mode="month">One month</button></div>' +
+      view.innerHTML = '<div class="page-intro"><div><h1>Budget</h1><p>For bills you know (rent, phone, insurance) use <a href="#/expenses">Monthly expenses</a>: they set the budget for their category. Here, set a usual amount for the rest (groceries, fuel) once. Change a single month when it is different (December, a holiday, a once-off). Give every rand a job: income minus everything planned should come to zero.</p></div><div class="toolbar-right"><div class="seg"><button class="seg-btn' + (mode === 'usual' ? ' on' : '') + '" data-mode="usual">Usual budget</button><button class="seg-btn' + (mode === 'month' ? ' on' : '') + '" data-mode="month">One month</button></div>' +
         (mode === 'month' ? monthPicker([shiftMonth(thisMonth(), 2), shiftMonth(thisMonth(), 1), thisMonth(), shiftMonth(thisMonth(), -1), shiftMonth(thisMonth(), -2)], d.month, 'data-bmonth') : '') + '</div></div>' +
         '<form class="card budget-form" novalidate><div class="card-header"><div><h2 class="card-title">' + esc(head) + '</h2><span class="card-sub">The 3-month average is what you actually spent: a realistic starting point.</span></div>' + (canEdit ? '<div class="toolbar-right"><button type="button" class="btn btn--ghost btn--sm" data-fill="avg">Use the 3-month averages</button>' + (mode === 'month' ? '<button type="button" class="btn btn--ghost btn--sm" data-fill="clear">Back to usual</button>' : '') + '<button class="btn btn--primary btn--sm">Save budget</button></div>' : '') + '</div>' +
         '<div class="zero-bar" data-zero></div><div class="table-scroll"><table class="data-table budget-table"><thead><tr><th>Category</th><th class="num">3-month average</th>' + (mode === 'month' ? '<th class="num">Usual</th>' : '') + '<th class="num">' + (mode === 'month' ? 'This month' : 'Monthly budget') + '</th></tr></thead><tbody>' +
         d.lines.map(function (l, i) { var prev = i ? d.lines[i - 1] : null, grp = !prev || prev.kind !== l.kind || prev.group !== l.group;
           var v = mode === 'month' ? l.month : l.usual;
-          return (grp ? '<tr class="grp"><td colspan="4">' + esc(l.kind === 'Expense' ? l.group : l.kind === 'Income' ? 'Income' : l.kind) + '</td></tr>' : '') + '<tr><td><b>' + esc(l.name) + '</b></td><td class="num">' + money(l.avg3) + '</td>' + (mode === 'month' ? '<td class="num text-muted">' + (l.usual === '' ? '–' : money(l.usual)) + '</td>' : '') +
+          return (grp ? '<tr class="grp"><td colspan="4">' + esc(l.kind === 'Expense' ? l.group : l.kind === 'Income' ? 'Income' : l.kind) + '</td></tr>' : '') + '<tr><td><b>' + esc(l.name) + '</b>' + (l.planned !== '' && l.planned !== undefined ? '<small><a href="#/expenses' + (mode === 'month' ? '?m=' + esc(d.month) : '') + '">' + money(l.planned) + ' from your monthly expenses</a></small>' : '') + '</td><td class="num">' + money(l.avg3) + '</td>' + (mode === 'month' ? '<td class="num text-muted">' + (l.usual === '' ? '–' : money(l.usual)) + '</td>' : '') +
             '<td class="num"><input class="form-control form-control--sm num-input" type="number" step="0.01" min="0" inputmode="decimal" data-cat="' + esc(l.id) + '" data-kind="' + esc(l.kind) + '" data-avg="' + l.avg3 + '" data-usual="' + esc(l.usual) + '" value="' + esc(v === '' ? '' : v) + '" placeholder="' + (mode === 'month' && l.usual !== '' ? esc(l.usual) : '') + '"' + (canEdit ? '' : ' disabled') + ' /></td></tr>'; }).join('') +
         '</tbody></table></div></form>';
       var form = $('.budget-form');
@@ -1802,7 +1874,7 @@
   /* ---------------- router ---------------- */
   var ROUTES = {
     dashboard: [dashboard, 'dashboard.view'], month: [monthPage, 'money.view'], reports: [reportsPage, 'reports.view'],
-    import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
+    import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], expenses: [expensesPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
     accounts: ['accounts', 'money.view'], categories: ['categories', 'money.view'], rules: ['rules', 'money.view'], imports: ['imports', 'money.view'],
     plan: [planPage, 'goals.view'], goals: [goalsPage, 'goals.view'], tasks: [tasksPage, 'goals.view'], reviews: [reviewsPage, 'goals.view'], review: [reviewPage, 'goals.view'],
     team: [teamPage, 'users.view'], calendar: [calendarPage, 'dashboard.view'], activity: [activityPage, 'audit.view'], settings: [settingsPage, 'settings.view'], account: [accountPage, null],

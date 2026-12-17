@@ -304,6 +304,8 @@ function loadDemo_() {
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));
   const lm = monthShift_(period_(today), -2);
   seedRow_('reviews', { Type: 'Monthly', Period: "'" + lm, Score: 7, Wins: 'Sample: kept to the grocery budget; finished module 1.', Lessons: 'Sample: dining out crept up when work got busy.', Focus: 'Sample: cook on Sundays; move savings on payday; book the 10 km race.', MoneyNotes: 'Sample: R600 over on dining out.', Gratitude: 'Sample: family, health, a steady job.', Status: 'Done', Snapshot: JSON.stringify(reviewData_('Monthly', lm, null)), Demo: 'yes' });
+  [['Sample: rent', 'Rent or bond', 6500, 1, 'RENT'], ['Sample: phone contract', 'Phone and data', 399, 3, ''], ['Sample: gym', 'Gym', 450, 5, ''], ['Sample: medical cover', 'Insurance', 1650, 1, ''], ['Sample: groceries', 'Groceries', 3200, '', ''], ['Sample: taxi and petrol', 'Transport', 1800, '', ''], ['Sample: money for home', 'Family support', 1500, 25, '']]
+    .forEach(e => { if (cat(e[1])) seedRow_('expenses', { Name: e[0], CategoryID: cat(e[1]), Amount: e[2], Repeat: 'Every month', Month: "'" + monthShift_(period_(today), -6), Day: e[3], Match: e[4], Status: 'Active', Demo: 'yes' }); });
   // sample Google Calendar events, only in the in-browser demo (never written to a real calendar)
   if (typeof BROWSER_DEMO_ !== 'undefined') {
     const cal = CalendarApp.getDefaultCalendar(), at = (n, h, m) => { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, h, m || 0); return d; };
@@ -316,7 +318,7 @@ function loadDemo_() {
 
 function removeDemo_() {
   let n = 0;
-  ['Transactions', 'Imports', 'Balances', 'Reconciliations', 'Accounts', 'Budgets', 'Goals', 'Tasks', 'CheckIns', 'Reviews', 'Rules'].forEach(tab => {
+  ['Transactions', 'Imports', 'Balances', 'Reconciliations', 'Accounts', 'Expenses', 'Budgets', 'Goals', 'Tasks', 'CheckIns', 'Reviews', 'Rules'].forEach(tab => {
     const col = TABS[tab].indexOf('Demo'); if (col === -1) return;
     withLock_(() => { n += deleteRowsWhere_(sheet_(tab), r => r[col] === 'yes') || 0; });
   });

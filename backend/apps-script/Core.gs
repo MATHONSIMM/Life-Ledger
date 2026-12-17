@@ -19,7 +19,7 @@
 const APP = {
   name: 'Life Ledger',
   short: 'Life Ledger',
-  version: '1.1.0',
+  version: '1.2.0',
   sessionDays: 7,
   privilegedSessionHours: 12,
   codeMinutes: 15,
@@ -37,6 +37,7 @@ const TABS = {
     'Reviewed', 'Updated', 'Demo'],
   Categories: ['CategoryID', 'Created', 'Name', 'Group', 'Kind', 'Budget', 'Need', 'Flag', 'Color', 'Order', 'Status', 'Notes', 'Updated', 'Demo'],
   Rules: ['RuleID', 'Created', 'Keyword', 'Match', 'CategoryID', 'AccountID', 'Direction', 'Priority', 'Hits', 'LastHit', 'Status', 'Notes', 'Updated', 'Demo'],
+  Expenses: ['ExpenseID', 'Created', 'Name', 'CategoryID', 'Amount', 'Repeat', 'Month', 'Day', 'AccountID', 'Match', 'Overrides', 'Status', 'Notes', 'Updated', 'Demo'],
   Budgets: ['BudgetID', 'Created', 'Month', 'CategoryID', 'Amount', 'Notes', 'Updated', 'Demo'],
   Imports: ['ImportID', 'Created', 'Source', 'FileName', 'FileID', 'AccountID', 'Format', 'Rows', 'Added', 'Duplicates', 'Skipped', 'DateFrom', 'DateTo', 'OpeningBalance',
     'ClosingBalance', 'Status', 'Message', 'By', 'Demo'],

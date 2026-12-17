@@ -1109,3 +1109,23 @@ details summary{cursor:pointer;color:var(--blue);font-size:.88rem;margin:8px 0}
 .up-acc{display:inline-flex;align-items:center;gap:.5rem;margin:0;font-size:.85rem;color:var(--text-muted,#64748b)}
 .up-acc select{min-width:12rem}
 .card--note{border-left:4px solid var(--brand,#0f766e)}
+/* monthly expenses */
+.ex-table td small,.ex-table td .ex-changed{display:block;color:var(--text-muted,#64748b);font-size:.75rem;margin-top:.15rem}
+.ex-table .num-input{max-width:8.5rem;margin-left:auto}
+.link-btn{background:none;border:0;padding:0;color:var(--brand,#0f766e);text-decoration:underline;cursor:pointer;font:inherit}
+td.neg,th.neg{color:var(--danger,#b91c1c)} td.pos,th.pos{color:var(--success,#15803d)}
+.ex-note{font-size:.8rem;margin:.5rem 0 0}
+.data-table tfoot th{border-top:2px solid var(--border,#e2e8f0)}
+@media (max-width:640px){
+  .ex-table thead{display:none}
+  .ex-table,.ex-table tbody{display:block}
+  .ex-table tr{display:grid;grid-template-columns:1fr auto;gap:.35rem .75rem;padding:.75rem .25rem;border-bottom:1px solid var(--border,#e2e8f0)}
+  .ex-table td{display:block;border:0;padding:0;text-align:left}
+  .ex-table td:nth-child(1){grid-column:1/-1}
+  .ex-table td:nth-child(2){display:none}
+  .ex-table td:nth-child(3) .num-input{margin-left:0;max-width:9rem}
+  .ex-table td:nth-child(4){text-align:right}
+  .ex-table td:nth-child(4)::before{content:"Paid ";color:var(--text-muted,#64748b);font-size:.75rem}
+  .ex-table td:nth-child(5){align-self:center}
+  .ex-table td:nth-child(6){text-align:right}
+}

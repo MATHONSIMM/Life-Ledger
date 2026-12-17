@@ -58,3 +58,4 @@
 ## 17 Dec (night)
 - Import: add-an-account (bank + type, auto name) from the Import page and from the file row; "Load my starting data" card when there are no accounts.
 - Drive: each account gets its folder when added; uploads and Drive imports saved as <account>/<year>/<account> - <Mon YYYY>.csv. Backend 1.1.0.
+- Monthly expenses page (#/expenses): typed-in expected bills (every month or one month only, due day, payee words), one-month amounts, paid status from statements; expenses set their category budget; planned vs actual vs 3-month average. Backend 1.2.0 (new Expenses tab, made automatically). API tests 126.

@@ -18,6 +18,7 @@ const CAT_FLAGS = ['', 'Debit order', 'Reduce', 'Watch', 'Essential'];
 const MATCHES = ['Contains', 'Starts with', 'Whole word', 'Exact'];
 const DIRECTIONS = ['Any', 'Money in', 'Money out'];
 const ACTIVE = ['Active', 'Hidden'];
+const EXPENSE_REPEATS = ['Every month', 'One month only'];
 const RULE_STATUSES = ['Active', 'Off'];
 const ACC_STATUSES = ['Active', 'Closed'];
 const YESNO = ['yes', 'no'];
@@ -48,6 +49,9 @@ const ENTITIES = {
   rules: { tab: 'Rules', id: 'RuleID', prefix: 'RULE-', view: 'money.view', edit: 'money.edit', title: r => '"' + String(r.Keyword).replace(/^'/, '') + '"',
     fields: { Keyword: ['text', { req: 1, max: 80 }], Match: ['enum', { opts: MATCHES, def: 'Contains' }], CategoryID: ['ref', { to: 'categories', req: 1 }], AccountID: ['ref', { to: 'accounts' }],
       Direction: ['enum', { opts: DIRECTIONS, def: 'Any' }], Priority: ['num'], Status: ['enum', { opts: RULE_STATUSES, def: 'Active' }], Notes: ['long', { max: 300 }] } },
+  expenses: { tab: 'Expenses', id: 'ExpenseID', prefix: 'EXP-', view: 'money.view', edit: 'money.edit', title: r => plain_(r.Name),
+    fields: { Name: ['text', { req: 1, max: 80 }], CategoryID: ['ref', { to: 'categories', req: 1 }], Amount: ['money', { req: 1 }], Repeat: ['enum', { opts: EXPENSE_REPEATS, def: 'Every month' }],
+      Month: ['month'], Day: ['num'], AccountID: ['ref', { to: 'accounts' }], Match: ['text', { max: 60 }], Status: ['enum', { opts: ACTIVE, def: 'Active' }], Notes: ['long', { max: 300 }] } },
   budgets: { tab: 'Budgets', id: 'BudgetID', prefix: 'BUD-', view: 'money.view', edit: 'money.edit', title: r => r.Month + ' budget',
     fields: { Month: ['month', { req: 1 }], CategoryID: ['ref', { to: 'categories', req: 1 }], Amount: ['money', { req: 1 }], Notes: ['long', { max: 300 }] } },
   imports: { tab: 'Imports', id: 'ImportID', prefix: 'IMP-', view: 'money.view', edit: '__never', title: r => String(r.FileName).replace(/^'/, ''), fields: {} },
@@ -261,6 +265,13 @@ function beforeSave_(name, c, existing, user, d) {
   if (name === 'budgets') {
     const m = plain_(c.Month || (existing && existing.Month)), cat = c.CategoryID || (existing && existing.CategoryID);
     if (readTable_('Budgets').some(x => plain_(x.Month) === m && x.CategoryID === cat && (!existing || x.BudgetID !== existing.BudgetID))) throw userError_('There is already a budget for this category in ' + m + '. Change that one instead.');
+  }
+  if (name === 'expenses') {
+    if ('Day' in c && c.Day !== '' && !(Number.isInteger(Number(c.Day)) && Number(c.Day) >= 1 && Number(c.Day) <= 31)) throw userError_('The day it goes off is a number from 1 to 31.');
+    const rep = c.Repeat || (existing && existing.Repeat) || 'Every month';
+    if (!c.Month && !(existing && plain_(existing.Month))) c.Month = period_(new Date());
+    if (c.Month) c.Month = "'" + String(c.Month).replace(/^'/, '');
+    if (rep === 'One month only' && !plain_(c.Month || (existing && existing.Month))) throw userError_('Choose the month for a once-off expense.');
   }
   if (name === 'goals' && c.ParentID && existing && c.ParentID === existing.GoalID) throw userError_('A goal cannot be part of itself.');
   if (name === 'goals' && !c.Year && !(existing && existing.Year) && (c.Horizon || (existing && existing.Horizon) || 'This year') !== 'Life vision') { const due = c.Due || (existing && ymd_(existing.Due)); c.Year = due ? Number(String(due).slice(0, 4)) : new Date().getFullYear(); }
