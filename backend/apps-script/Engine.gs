@@ -265,6 +265,7 @@ function beforeSave_(name, c, existing, user, d) {
   if (name === 'goals' && c.ParentID && existing && c.ParentID === existing.GoalID) throw userError_('A goal cannot be part of itself.');
   if (name === 'goals' && !c.Year && !(existing && existing.Year) && (c.Horizon || (existing && existing.Horizon) || 'This year') !== 'Life vision') { const due = c.Due || (existing && ymd_(existing.Due)); c.Year = due ? Number(String(due).slice(0, 4)) : new Date().getFullYear(); }
   if (name === 'tasks') {
+    if (existing && existing.CalEventID && ('Due' in c || 'Title' in c)) { /* the calendar copy keeps its own date; the user can re-add it */ }
     if ('Status' in c) c.Completed = c.Status === 'Done' ? (existing && existing.Completed ? existing.Completed : new Date()) : '';
   }
   if (name === 'reviews') {
@@ -370,10 +371,10 @@ function catMap_() {
 const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', statement_day: 'Statement day (day of the month you sit down with your statements)',
 savings_target_pct: 'Savings target (% of income)',
   emergency_months: 'Emergency fund target (months of expenses)', review_reminder: 'Email me a reminder on statement day (yes / no)',
-  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
+  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', show_google_calendar: 'Show my Google Calendar events in Life Ledger (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
   statements_folder: 'Statements folder name in Google Drive', year_theme: 'Theme or word for the year' };
 const SETTING_DEFAULTS = { currency: 'R', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
-  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00' };
+  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00', show_google_calendar: 'yes' };
 
 let SETTINGS_CACHE_ = null;
 function setting_(k) {
@@ -402,7 +403,7 @@ function saveSettings_(b) {
       if (!(k in v)) return;
       const val = safe_(v[k], 300);
       if (numeric[k] && val !== '' && !(Number(val) >= numeric[k][0] && Number(val) <= numeric[k][1])) throw userError_(SETTING_KEYS[k] + ' must be a number from ' + numeric[k][0] + ' to ' + numeric[k][1] + '.');
-      if ((k === 'review_reminder' || k === 'calendar_reminder') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
+      if ((k === 'review_reminder' || k === 'calendar_reminder' || k === 'show_google_calendar') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
       if (k === 'reminder_time' && val && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(val)) throw userError_('Reminder time looks like 18:00.');
       const idx = rows.findIndex((r, i) => i > 0 && r[0] === k);
       if (idx > 0) sh.getRange(idx + 1, 2, 1, 3).setValues([[val, new Date(), user.Email]]); else sh.appendRow([k, val, new Date(), user.Email]);

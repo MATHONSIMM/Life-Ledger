@@ -201,6 +201,14 @@ async function firstSignIn(email, temp, pw) {
   console.log('Dashboard, reports and the bell');
   const dash = await must('dashboard', { token: T });
   ok(dash.kpis.netWorth !== undefined && dash.goals && dash.tasks && dash.statementDay, 'dashboard has money, goals, tasks and the money date');
+  ok(dash.kpis.assets !== undefined && dash.kpis.liabilities !== undefined && Array.isArray(dash.budgetGroups) && dash.next && Array.isArray(dash.actions) && Array.isArray(dash.upcoming) && dash.thisMonth, 'dashboard answers the five questions (stand, budget, attention, goals, next) with actions and dates');
+  const tcal = (await must('save', { token: T, entity: 'tasks', data: { Title: 'Pay medical aid', Due: ymd0(2) } })).id;
+  await must('taskToCalendar', { token: T, id: tcal });
+  const calm = await must('calendar', { token: T, month: ymd0(2).slice(0, 7) });
+  ok(calm.items.some(i => i.kind === 'event' && i.title === 'Pay medical aid') && calm.items.some(i => i.kind === 'task' && i.title === 'Pay medical aid'), 'a task put in Google Calendar shows as a calendar event');
+  ok(calm.items.some(i => i.kind === 'moneydate'), 'the money date shows on the calendar');
+  const noDate = (await must('save', { token: T, entity: 'tasks', data: { Title: 'Someday' } })).id;
+  ok(await refused('taskToCalendar', { token: T, id: noDate }), 'a task needs a date before it goes in the calendar');
   const reps = await must('report', { token: T, months: 6 });
   ok(['flow', 'netWorth', 'groups', 'categories', 'goals', 'tasks'].every(id => reps.sections.some(x => x.id === id)), 'reports: flow, net worth, groups, categories, goals, tasks');
   const al = await must('alerts', { token: T });

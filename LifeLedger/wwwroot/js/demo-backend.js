@@ -123,8 +123,18 @@ function createGas(opts) {
       fetch: url => (opts.fetchStatus ? { getResponseCode: () => opts.fetchStatus(url), getContentText: () => '' } : { getResponseCode: () => 200, getContentText: () => '' }),
       fetchAll: reqs => reqs.map(r => globals.UrlFetchApp.fetch(r.url)),
     },
-    CalendarApp: (() => { const series = {}; let n = 0; const cal = { createEventSeries: (title, start, end, rule, opt) => { const id = 'ser' + (++n); const sr = { title, start, end, opt, reminders: [], getId: () => id, removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; } }; series[id] = sr; return sr; }, getEventSeriesById: id => series[id] || null };
-      return { getDefaultCalendar: () => cal, newRecurrence: () => { const r = { addMonthlyRule: () => r, onlyOnMonthDay: () => r }; return r; }, _series: series }; })(),
+    CalendarApp: (() => { const series = {}; let n = 0;
+      const persist = () => props.set('__CAL__', JSON.stringify(Object.keys(series).map(id => { const e = series[id]; return { id, title: e.title, start: e.start.toISOString(), end: e.end.toISOString(), opt: e.opt || null, rule: e.rule ? { kind: e.rule.kind, every: e.rule.every } : null, allDay: e.allDay }; })));
+      const mk = (title, start, end, opt, rule, keepId) => { const id = keepId || ('ev' + (++n)); const sr = { title, start, end, opt, rule, allDay: false, reminders: [], getId: () => id, getTitle: () => title, getStartTime: () => start, isAllDayEvent: () => sr.allDay, getLocation: () => (opt && opt.location) || '', removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; persist(); } }; series[id] = sr; if (!keepId) persist(); return sr; };
+      try { JSON.parse(props.get('__CAL__') || '[]').forEach(e => { const x = mk(e.title, new Date(e.start), new Date(e.end), e.opt, e.rule, e.id); x.allDay = e.allDay; n = Math.max(n, Number(String(e.id).slice(2)) || 0); }); } catch (e) { /* none */ }
+      const cal = { createEventSeries: (t, s1, e1, rule, opt) => mk(t, s1, e1, opt, rule || {}), createEvent: (t, s1, e1, opt) => mk(t, s1, e1, opt, null), createAllDayEvent: (t, d, opt) => { const e = mk(t, d, d, opt, null); e.allDay = true; persist(); return e; }, getEventSeriesById: id => series[id] || null,
+        getEvents: (from, to) => { const out = []; Object.keys(series).forEach(id => { const e = series[id];
+          if (!e.rule) { if (e.start >= from && e.start < to) out.push(e); return; }
+          // repeating: monthly (same day) or weekly or daily, expanded inside the range
+          for (let d = new Date(e.start); d < to; ) { if (d >= from) out.push(Object.assign({}, e, { getStartTime: (x => () => x)(new Date(d)) })); if (e.rule.kind === 'daily') d.setDate(d.getDate() + 1); else if (e.rule.kind === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + (e.rule.every || 1)); }
+        }); return out.sort((a, b) => a.getStartTime() - b.getStartTime()); } };
+      const rec = () => { const r = { kind: 'monthly', every: 1, addMonthlyRule: () => { r.kind = 'monthly'; return r; }, addWeeklyRule: () => { r.kind = 'weekly'; return r; }, addDailyRule: () => { r.kind = 'daily'; return r; }, addYearlyRule: () => { r.kind = 'monthly'; r.every = 12; return r; }, interval: k => { r.every = k; return r; }, onlyOnMonthDay: () => r }; return r; };
+      return { getDefaultCalendar: () => cal, newRecurrence: rec, _series: series }; })(),
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() { }, newTrigger: () => { const c = { timeBased: () => c, everyDays: () => c, atHour: () => c, create: () => ({}) }; return c; } },
     Logger: { log: () => { } },
     DriveApp: drive,
@@ -143,7 +153,7 @@ var gas = createGas({
 });
 var G = gas.globals;
 var SpreadsheetApp = G.SpreadsheetApp, PropertiesService = G.PropertiesService, CacheService = G.CacheService, LockService = G.LockService,
-    Session = G.Session, MailApp = G.MailApp, Utilities = G.Utilities, UrlFetchApp = G.UrlFetchApp, ScriptApp = G.ScriptApp, ContentService = G.ContentService, DriveApp = G.DriveApp, Logger = G.Logger;
+    Session = G.Session, MailApp = G.MailApp, Utilities = G.Utilities, UrlFetchApp = G.UrlFetchApp, ScriptApp = G.ScriptApp, ContentService = G.ContentService, DriveApp = G.DriveApp, CalendarApp = G.CalendarApp, Logger = G.Logger;
 
 /* ======================= Vendor.gs ======================= */
 /** Bundled crypto for the KCM backend: @noble/hashes (argon2id, hmac, sha1, sha256) and @noble/ciphers (aes-gcm).
@@ -593,7 +603,7 @@ const TABS = {
   // life
   Goals: ['GoalID', 'Created', 'Title', 'Area', 'Horizon', 'Year', 'Quarter', 'ParentID', 'Why', 'Measure', 'Target', 'Unit', 'StartValue', 'Current', 'AccountID',
     'CategoryID', 'Start', 'Due', 'Status', 'Priority', 'Color', 'Notes', 'Updated', 'Demo'],
-  Tasks: ['TaskID', 'Created', 'GoalID', 'Title', 'Due', 'Repeat', 'Status', 'Priority', 'Notes', 'Completed', 'CreatedBy', 'Updated', 'Demo'],
+  Tasks: ['TaskID', 'Created', 'GoalID', 'Title', 'Due', 'Repeat', 'Status', 'Priority', 'Notes', 'Completed', 'CreatedBy', 'Updated', 'Demo', 'CalEventID'],
   CheckIns: ['CheckID', 'Created', 'GoalID', 'Date', 'Value', 'Note', 'Demo'],
   Reviews: ['ReviewID', 'Created', 'Type', 'Period', 'Score', 'Wins', 'Lessons', 'Focus', 'MoneyNotes', 'Gratitude', 'Snapshot', 'Status', 'Updated', 'Demo'],
   Settings: ['Key', 'Value', 'Updated', 'UpdatedBy'],
@@ -1523,6 +1533,7 @@ function beforeSave_(name, c, existing, user, d) {
   if (name === 'goals' && c.ParentID && existing && c.ParentID === existing.GoalID) throw userError_('A goal cannot be part of itself.');
   if (name === 'goals' && !c.Year && !(existing && existing.Year) && (c.Horizon || (existing && existing.Horizon) || 'This year') !== 'Life vision') { const due = c.Due || (existing && ymd_(existing.Due)); c.Year = due ? Number(String(due).slice(0, 4)) : new Date().getFullYear(); }
   if (name === 'tasks') {
+    if (existing && existing.CalEventID && ('Due' in c || 'Title' in c)) { /* the calendar copy keeps its own date; the user can re-add it */ }
     if ('Status' in c) c.Completed = c.Status === 'Done' ? (existing && existing.Completed ? existing.Completed : new Date()) : '';
   }
   if (name === 'reviews') {
@@ -1628,10 +1639,10 @@ function catMap_() {
 const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', statement_day: 'Statement day (day of the month you sit down with your statements)',
 savings_target_pct: 'Savings target (% of income)',
   emergency_months: 'Emergency fund target (months of expenses)', review_reminder: 'Email me a reminder on statement day (yes / no)',
-  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
+  calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', show_google_calendar: 'Show my Google Calendar events in Life Ledger (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
   statements_folder: 'Statements folder name in Google Drive', year_theme: 'Theme or word for the year' };
 const SETTING_DEFAULTS = { currency: 'R', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
-  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00' };
+  statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00', show_google_calendar: 'yes' };
 
 let SETTINGS_CACHE_ = null;
 function setting_(k) {
@@ -1660,7 +1671,7 @@ function saveSettings_(b) {
       if (!(k in v)) return;
       const val = safe_(v[k], 300);
       if (numeric[k] && val !== '' && !(Number(val) >= numeric[k][0] && Number(val) <= numeric[k][1])) throw userError_(SETTING_KEYS[k] + ' must be a number from ' + numeric[k][0] + ' to ' + numeric[k][1] + '.');
-      if ((k === 'review_reminder' || k === 'calendar_reminder') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
+      if ((k === 'review_reminder' || k === 'calendar_reminder' || k === 'show_google_calendar') && val && YESNO.indexOf(String(val).toLowerCase()) === -1) throw userError_('Reminders: yes or no.');
       if (k === 'reminder_time' && val && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(val)) throw userError_('Reminder time looks like 18:00.');
       const idx = rows.findIndex((r, i) => i > 0 && r[0] === k);
       if (idx > 0) sh.getRange(idx + 1, 2, 1, 3).setValues([[val, new Date(), user.Email]]); else sh.appendRow([k, val, new Date(), user.Email]);
@@ -2769,56 +2780,156 @@ Object.assign(ACTIONS, {
 function dashboard_(b) {
   const user = requireUser_(b.token);
   const C = p => can_(user, p);
-  const out = { name: setting_('owner_name'), theme: setting_('year_theme'), kpis: {}, charts: {}, attention: [], today: ymd_(new Date()) };
-  const today = startOfToday_();
+  const now = new Date(), today = startOfToday_(), todayS = ymd_(now);
+  const out = { name: setting_('owner_name'), theme: setting_('year_theme'), kpis: {}, charts: {}, attention: [], actions: [], today: todayS };
   if (C('money.view')) {
-    const txs = readTable_('Transactions'), month = latestMonth_();
-    const s = monthSummary_(month, txs), p = monthSummary_(monthShift_(month, -1), txs);
-    out.month = month; out.monthLabel = monthLabel_(month);
-    Object.assign(out.kpis, { income: s.income, spent: s.expenses, saved: s.savings, debt: s.debt, left: s.left, savingsRate: s.savingsRate, budgetOut: s.budgetOut,
-      prevSpent: p.expenses, prevIncome: p.income, savingsTarget: Number(setting_('savings_target_pct')) || 0 });
-    const months = monthKeys_(6, month);
-    out.charts.flow = months.map(k => { const x = monthSummary_(k, txs); return { k, label: monthLabel_(k), income: Math.round(x.income), spent: Math.round(x.expenses), saved: Math.round(x.savings + x.debt) }; });
-    const nw = netWorthSeries_(monthKeys_(12, month));
-    out.charts.netWorth = nw.map(x => ({ k: x.month, label: monthLabel_(x.month), net: Math.round(x.net), assets: Math.round(x.assets), debts: Math.round(x.debts) }));
-    out.kpis.netWorth = nw[nw.length - 1].net; out.kpis.netWorthChange = round2_(nw[nw.length - 1].net - nw[nw.length - 2].net);
+    const txs = readTable_('Transactions');
+    const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? String(b.month) : period_(now);
+    const prevM = monthShift_(month, -1);
+    out.month = month; out.monthLabel = monthLabel_(month); out.months = dataMonths_();
+    const s = monthSummary_(month, txs), p = monthSummary_(prevM, txs);
     const rep = monthReport_({ token: b.token, month });
-    const groups = {}; rep.lines.filter(l => l.kind === 'Expense').forEach(l => { groups[l.group] = (groups[l.group] || 0) + l.actual; });
-    if (rep.uncategorised.amount) groups['Not categorised'] = rep.uncategorised.amount;
-    out.charts.groups = Object.keys(groups).map(k => ({ name: k, amount: round2_(groups[k]) })).filter(x => x.amount > 0).sort((a, c) => c.amount - a.amount);
-    out.budget = rep.lines.filter(l => l.kind !== 'Income' && l.budget).sort((a, c) => (c.pct || 0) - (a.pct || 0)).slice(0, 8);
-    out.accounts = readTable_('Accounts').filter(a => a.Status !== 'Closed').map(a => Object.assign({ id: a.AccountID, name: plain_(a.Name), bank: a.Bank, type: a.Type, color: a.Color || '' }, accountState_(a)));
-    const unc = txs.filter(t => !t.CategoryID).length;
-    if (unc) out.attention.push({ kind: 'money', text: unc + ' transaction' + (unc === 1 ? ' has' : 's have') + ' no category', href: '#/map', action: 'Map them' });
+    const exp = rep.lines.filter(l => l.kind === 'Expense');
+    const budgetExp = round2_(exp.reduce((a, l) => a + l.budget, 0));
+    // 1. where do I stand: assets, liabilities, net worth at month end, and the month before
+    const nw = netWorthSeries_([prevM, month]);
+    Object.assign(out.kpis, { netWorth: nw[1].net, netWorthPrev: nw[0].net, netWorthChange: round2_(nw[1].net - nw[0].net),
+      netWorthPct: nw[0].net ? Math.round((nw[1].net - nw[0].net) / Math.abs(nw[0].net) * 1000) / 10 : 0,
+      assets: nw[1].assets, liabilities: nw[1].debts, spent: s.expenses, prevSpent: p.expenses, budgetSpend: budgetExp,
+      spendVsBudgetPct: budgetExp ? Math.round((s.expenses - budgetExp) / budgetExp * 1000) / 10 : 0,
+      budgetUsedPct: budgetExp ? Math.round(s.expenses / budgetExp * 100) : 0, income: s.income, saved: s.savings, left: s.left, savingsRate: s.savingsRate });
+    // 2. spending against budget per group
+    const groups = {};
+    exp.forEach(l => { const g = groups[l.group] || (groups[l.group] = { name: l.group, actual: 0, budget: 0 }); g.actual += l.actual; g.budget += l.budget; });
+    if (rep.uncategorised.amount) groups['Not mapped yet'] = { name: 'Not mapped yet', actual: rep.uncategorised.amount, budget: 0 };
+    out.budgetGroups = Object.keys(groups).map(k => ({ name: k, actual: round2_(groups[k].actual), budget: round2_(groups[k].budget), pct: groups[k].budget ? Math.round(groups[k].actual / groups[k].budget * 100) : null }))
+      .filter(g => g.actual || g.budget).sort((a, c) => c.budget - a.budget || c.actual - a.actual);
+    // money flow for the small chart
+    out.charts.flow = monthKeys_(6, month).map(k => { const x = monthSummary_(k, txs); return { k, label: monthLabel_(k), income: Math.round(x.income), spent: Math.round(x.expenses), saved: Math.round(x.savings + x.debt) }; });
+    // 3. what needs my attention
+    const accs = readTable_('Accounts').filter(a => a.Status !== 'Closed');
+    const recMonth = month < period_(now) ? month : prevM;
+    const notRec = accs.filter(a => txs.some(t => t.AccountID === a.AccountID && period_(t.Date) === recMonth) && !isClosed_(a.AccountID, recMonth));
+    if (notRec.length) out.attention.push({ kind: 'reconcile', icon: 'alert', text: notRec.length + ' account' + (notRec.length === 1 ? '' : 's') + ' not yet reconciled for ' + monthLabel_(recMonth), href: '#/reconcile?m=' + recMonth });
+    const unc = txs.filter(t => !t.CategoryID);
+    if (unc.length) out.attention.push({ kind: 'map', icon: 'tag', text: unc.length + ' unmapped transaction' + (unc.length === 1 ? '' : 's') + ' (' + zar_(Math.abs(unc.reduce((a, t) => a + num_(t.Amount), 0))) + ')', href: '#/map' });
+    const up = upcoming_(30);
+    const pays = up.filter(x => x.kind === 'payment' && day_(x.date) <= today + 14 * 864e5);
+    if (pays.length) out.attention.push({ kind: 'payments', icon: 'money', text: 'Upcoming payments in the next 14 days (' + zar_(pays.reduce((a, x) => a + x.amount, 0)) + ')', href: '#/calendar' });
     const over = rep.lines.filter(l => l.status === 'Over' && l.kind === 'Expense');
-    if (over.length) out.attention.push({ kind: 'budget', text: over.length + ' categor' + (over.length === 1 ? 'y is' : 'ies are') + ' over budget in ' + monthLabel_(month) + ': ' + over.slice(0, 3).map(l => l.name).join(', '), href: '#/month?m=' + month, action: 'See the month' });
-    const prevM = monthShift_(period_(new Date()), -1);
-    const openPrev = readTable_('Accounts').filter(a => a.Status !== 'Closed' && txs.some(t => t.AccountID === a.AccountID && period_(t.Date) === prevM) && !isClosed_(a.AccountID, prevM));
-    if (openPrev.length && new Date().getDate() >= Number(setting_('statement_day') || 1)) out.attention.push({ kind: 'reconcile', text: monthLabel_(prevM) + ' is not closed for ' + openPrev.length + ' account' + (openPrev.length === 1 ? '' : 's'), href: '#/reconcile?m=' + prevM, action: 'Reconcile' });
-    const stale = out.accounts.filter(a => a.TxCount && a.LastStatement && day_(a.LastStatement) < today - 40 * 864e5);
-    if (stale.length) out.attention.push({ kind: 'import', text: 'No statement in the last 40 days for ' + stale.map(a => a.name).slice(0, 3).join(', '), href: '#/import', action: 'Import' });
+    if (over.length) out.attention.push({ kind: 'budget', icon: 'alert', text: over.length + ' categor' + (over.length === 1 ? 'y' : 'ies') + ' over budget: ' + over.slice(0, 3).map(l => l.name).join(', '), href: '#/month?m=' + month });
+    out.upcomingMoney = up;
     out.statementDay = statementDayInfo_();
+    const end = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0);
+    out.thisMonth = { label: monthLabel_(month), reconciled: accs.length > 0 && !accs.some(a => txs.some(t => t.AccountID === a.AccountID && period_(t.Date) === month) && !isClosed_(a.AccountID, month)),
+      daysToEnd: Math.max(0, Math.round((end.getTime() - today) / 864e5)) };
+    if (notRec.length) out.actions.push({ text: 'Reconcile ' + notRec.map(a => plain_(a.Name)).slice(0, 2).join(' and '), href: '#/reconcile?m=' + recMonth });
+    if (unc.length) out.actions.push({ text: 'Map ' + unc.length + ' unmapped transaction' + (unc.length === 1 ? '' : 's'), href: '#/map' });
+    pays.slice(0, 2).forEach(x => out.actions.push({ text: 'Make sure ' + zar_(x.amount) + ' is there for ' + x.name, href: '#/calendar', due: x.date, soon: day_(x.date) - today <= 2 * 864e5 }));
   }
   if (C('goals.view')) {
     const goals = readTable_('Goals').filter(g => g.Status !== 'Done' && g.Status !== 'Dropped' && g.Horizon !== 'Life vision');
-    out.goals = goals.map(g => Object.assign({ id: g.GoalID, title: plain_(g.Title), area: g.Area, horizon: g.Horizon, due: ymd_(g.Due), color: g.Color || AREA_COLORS[g.Area] || '' }, goalProgress_(g)))
-      .sort((a, c) => (HORIZONS.indexOf(a.horizon) - HORIZONS.indexOf(c.horizon)) || (a.Progress - c.Progress)).slice(0, 8);
+    const prog = goals.map(g => Object.assign({ id: g.GoalID, title: plain_(g.Title), area: g.Area, horizon: g.Horizon, due: ymd_(g.Due), color: g.Color || AREA_COLORS[g.Area] || '' }, goalProgress_(g)));
+    out.goals = prog.slice().sort((a, c) => (c.Progress - a.Progress)).slice(0, 5);
+    const behind = prog.filter(g => g.Pace === 'Behind' || g.Pace === 'Past due' || g.Pace === 'A little behind');
+    Object.assign(out.kpis, { goalsActive: goals.length, goalsBehind: behind.length, goalsOnTrack: goals.length - behind.length });
+    if (behind.length) out.attention.push({ kind: 'goals', icon: 'target', text: behind.length + ' goal' + (behind.length === 1 ? '' : 's') + ' behind pace', href: '#/goals' });
     const tasks = readTable_('Tasks').filter(t => t.Status !== 'Done');
-    const week = today + 7 * 864e5;
-    out.tasks = tasks.filter(t => t.Due && day_(t.Due) < week).sort((a, c) => day_(a.Due) - day_(c.Due)).slice(0, 10).map(t => view_('tasks', t, user));
-    out.kpis.tasksOpen = tasks.length; out.kpis.tasksLate = tasks.filter(t => t.Due && day_(t.Due) < today).length;
-    out.kpis.goalsActive = goals.length;
-    const year = new Date().getFullYear();
-    const yearGoals = readTable_('Goals').filter(g => Number(g.Year) === year && g.Status !== 'Dropped');
-    out.kpis.yearProgress = yearGoals.length ? Math.round(yearGoals.reduce((s, g) => s + goalProgress_(g).Progress, 0) / yearGoals.length) : 0;
-    if (out.kpis.tasksLate) out.attention.push({ kind: 'tasks', text: out.kpis.tasksLate + ' task' + (out.kpis.tasksLate === 1 ? ' is' : 's are') + ' overdue', href: '#/tasks?late=1', action: 'Open tasks' });
-    const behind = out.goals.filter(g => g.Pace === 'Behind' || g.Pace === 'Past due');
-    if (behind.length) out.attention.push({ kind: 'goals', text: behind.length + ' goal' + (behind.length === 1 ? ' is' : 's are') + ' behind: ' + behind.slice(0, 2).map(g => g.title).join(', '), href: '#/goals', action: 'Look at goals' });
-    const lastMonth = period_(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
-    if (!readTable_('Reviews').some(r => r.Type === 'Monthly' && plain_(r.Period) === lastMonth && r.Status === 'Done')) out.attention.push({ kind: 'review', text: 'Your review of ' + monthLabel_(lastMonth) + ' is waiting', href: '#/review?type=Monthly&period=' + lastMonth, action: 'Start the review' });
+    const dueBy = n => tasks.filter(t => t.Due && day_(t.Due) < today + n * 864e5);
+    const eom = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+    out.next = { today: dueBy(1).length, week: dueBy(7).length, month: tasks.filter(t => t.Due && day_(t.Due) < eom).length, late: tasks.filter(t => t.Due && day_(t.Due) < today).length };
+    out.kpis.tasksWeek = out.next.week; out.kpis.tasksLate = out.next.late;
+    out.tasks = dueBy(7).sort((a, c) => day_(a.Due) - day_(c.Due)).slice(0, 12).map(t => view_('tasks', t, user));
+    dueBy(3).sort((a, c) => day_(a.Due) - day_(c.Due)).slice(0, 4).forEach(t => out.actions.push({ text: plain_(t.Title), taskId: t.TaskID, due: ymd_(t.Due), soon: day_(t.Due) < today + 864e5 }));
+    behind.slice(0, 1).forEach(g => out.actions.push({ text: 'Update progress: ' + g.title, href: '#/goals/' + g.id }));
+    const lastMonth = period_(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    if (!readTable_('Reviews').some(r => r.Type === 'Monthly' && plain_(r.Period) === lastMonth && r.Status === 'Done')) out.actions.push({ text: 'Review ' + monthLabel_(lastMonth), href: '#/review?type=Monthly&period=' + lastMonth });
+    if (now.getDay() >= 5 || now.getDay() === 0) out.actions.push({ text: 'Plan next week\'s priorities', href: '#/tasks' });
   }
+  out.upcoming = upcomingDates_(user, 21).slice(0, 8);
   out.names = namesMap_(user); out.colors = colorsMap_();
   return out;
+}
+
+/** Payments and income that come back every month, with the next expected date (from the last 4 months of statements). */
+function upcoming_(days) {
+  const txs = readTable_('Transactions'), cats = catMap_(), today = startOfToday_(), end = today + days * 864e5;
+  const months = monthKeys_(4, latestMonth_()), g = {};
+  txs.forEach(t => {
+    const m = period_(t.Date); if (months.indexOf(m) === -1) return;
+    const c = cats[t.CategoryID]; if (c && (c.Kind === 'Transfer' || c.Kind === 'Ignore')) return;
+    const k = merchantKey_(t.Description) + (num_(t.Amount) > 0 ? '|in' : '|out');
+    const x = g[k] || (g[k] = { name: titleCase_(merchantKey_(t.Description)), months: {}, last: '', amount: 0, income: num_(t.Amount) > 0, cat: c });
+    x.months[m] = (x.months[m] || 0) + Math.abs(num_(t.Amount)); const d = ymd_(t.Date); if (d > x.last) { x.last = d; x.amount = Math.abs(num_(t.Amount)); }
+  });
+  const out = [];
+  Object.keys(g).forEach(k => {
+    const x = g[k]; const vals = Object.keys(x.months).map(m => x.months[m]); if (vals.length < 3) return;
+    const avg = vals.reduce((a, v) => a + v, 0) / vals.length; if (!vals.every(v => Math.abs(v - avg) <= Math.max(30, avg * 0.2))) return;
+    if (!x.income && !(x.cat && (x.cat.Flag === 'Debit order' || x.cat.Kind === 'Debt repayment' || x.cat.Kind === 'Savings' || x.cat.Group === 'Subscriptions' || x.cat.Group === 'Housing'))) return;
+    const ld = new Date(day_(x.last)); let nd = new Date(ld.getFullYear(), ld.getMonth() + 1, ld.getDate());
+    while (nd.getTime() < today) nd = new Date(nd.getFullYear(), nd.getMonth() + 1, ld.getDate());
+    if (nd.getTime() > end) return;
+    out.push({ date: ymd_(nd), name: x.income && x.cat && x.cat.Kind === 'Income' ? plain_(x.cat.Name) + ' (' + x.name + ')' : x.name, amount: round2_(avg), kind: x.income ? 'income' : 'payment' });
+  });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Everything with a date coming up: Google Calendar events, tasks, goal deadlines, the money date, expected payments and income. */
+function upcomingDates_(user, days, fromDate) {
+  const from = fromDate ? day_(fromDate) : startOfToday_(), to = from + days * 864e5, out = [];
+  const inR = d => { const t = day_(d); return t >= from && t < to; };
+  if (can_(user, 'money.view')) {
+    upcoming_(days + Math.round((from - startOfToday_()) / 864e5)).filter(x => inR(x.date)).forEach(x => out.push({ date: x.date, title: x.name, kind: x.kind, amount: x.amount, href: '#/insights' }));
+    const sd = Math.max(1, Math.min(28, Number(setting_('statement_day')) || 1));
+    for (let t = new Date(from); t.getTime() < to; t.setDate(t.getDate() + 1)) if (t.getDate() === sd) out.push({ date: ymd_(t), title: 'Monthly money date', kind: 'moneydate', href: '#/import' });
+  }
+  if (can_(user, 'goals.view')) {
+    readTable_('Tasks').filter(t => t.Status !== 'Done' && t.Due && inR(t.Due)).forEach(t => out.push({ date: ymd_(t.Due), title: plain_(t.Title), kind: 'task', href: '#/tasks/' + t.TaskID, id: t.TaskID, repeat: t.Repeat }));
+    readTable_('Goals').filter(g => g.Status !== 'Done' && g.Status !== 'Dropped' && g.Due && inR(g.Due)).forEach(g => out.push({ date: ymd_(g.Due), title: 'Goal due: ' + plain_(g.Title), kind: 'goal', href: '#/goals/' + g.GoalID }));
+  }
+  calendarEvents_(new Date(from), new Date(to)).forEach(e => out.push(e));
+  const order = { moneydate: 0, income: 1, payment: 2, event: 3, goal: 4, task: 5 };
+  return out.sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '').localeCompare(String(b.time || '')) || order[a.kind] - order[b.kind]);
+}
+/** Events from your own Google Calendar (the default calendar), read only. Life Ledger's own money-date events are skipped. */
+function calendarEvents_(from, to) {
+  if (String(setting_('show_google_calendar')).toLowerCase() === 'no') return [];
+  try {
+    return CalendarApp.getDefaultCalendar().getEvents(from, to).filter(e => !/^Life Ledger:/.test(e.getTitle())).slice(0, 200).map(e => {
+      const st = e.getStartTime(), all = e.isAllDayEvent();
+      return { date: ymd_(st), time: all ? '' : ('0' + st.getHours()).slice(-2) + ':' + ('0' + st.getMinutes()).slice(-2), title: String(e.getTitle() || '(no title)').slice(0, 120), kind: 'event', where: String(e.getLocation ? e.getLocation() || '' : '').slice(0, 80) };
+    });
+  } catch (e) { return []; }
+}
+/** The Calendar page: one month (or any range) of everything dated. */
+function calendar_(b) {
+  const user = requireUser_(b.token);
+  const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? String(b.month) : period_(new Date());
+  const first = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1), last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const days = Math.round((last.getTime() - first.getTime()) / 864e5) + 1;
+  let connected = true; try { CalendarApp.getDefaultCalendar(); } catch (e) { connected = false; }
+  return { month, label: monthLabel_(month), items: upcomingDates_(user, days, ymd_(first)), googleConnected: connected && String(setting_('show_google_calendar')).toLowerCase() !== 'no' };
+}
+/** Puts a task in Google Calendar (08:00, 30 minutes, reminder at the time; repeating tasks repeat there too). */
+function taskToCalendar_(b) {
+  const user = requirePerm_(b.token, 'goals.edit');
+  const e = entity_('tasks'), t = mustFind_(e, b.id);
+  if (!t.Due) throw userError_('Give the task a date first.');
+  const tm = String(b.time || '08:00').split(':').map(Number);
+  const d = new Date(day_(t.Due)); const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), tm[0] || 8, tm[1] || 0), end = new Date(start.getTime() + 30 * 60000);
+  try {
+    const cal = CalendarApp.getDefaultCalendar();
+    if (t.CalEventID) { try { const old = cal.getEventSeriesById(t.CalEventID); if (old) old.deleteEventSeries(); } catch (x) { /* gone */ } }
+    let ev;
+    const rule = { Daily: r => r.addDailyRule(), Weekly: r => r.addWeeklyRule(), Monthly: r => r.addMonthlyRule(), Quarterly: r => r.addMonthlyRule().interval(3), Yearly: r => r.addYearlyRule() }[t.Repeat];
+    if (rule) ev = cal.createEventSeries(plain_(t.Title), start, end, rule(CalendarApp.newRecurrence()), { description: 'From Life Ledger' + (t.GoalID ? ' · goal: ' + plain_((findRow_(entity_('goals'), t.GoalID) || {}).Title || '') : '') });
+    else ev = cal.createEvent(plain_(t.Title), start, end, { description: 'From Life Ledger' });
+    try { ev.addPopupReminder(0); } catch (x) { /* default reminders */ }
+    writeCell_(e, t.TaskID, 'CalEventID', ev.getId());
+    log_(user.Email, 'task_in_calendar', t.TaskID, plain_(t.Title));
+    return { added: true };
+  } catch (x) { if (x && x.userMessage) throw x; throw userError_('Could not reach Google Calendar. Run setup once from the Sheet to allow it.'); }
 }
 
 /** The monthly money date: when it is, and what is still to do for last month. */
@@ -2944,7 +3055,7 @@ function syncCalendar_() {
 }
 function syncCalendarAction_(b) { requirePerm_(b.token, 'settings.manage'); return { calendar: syncCalendar_() }; }
 
-Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_, syncCalendar: syncCalendarAction_ });
+Object.assign(ACTIONS, { dashboard: dashboard_, report: report_, alerts: alerts_, syncCalendar: syncCalendarAction_, calendar: calendar_, taskToCalendar: taskToCalendar_ });
 
 /* ======================= Seed.gs ======================= */
 /**
@@ -3253,6 +3364,12 @@ function loadDemo_() {
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));
   const lm = monthShift_(period_(today), -2);
   seedRow_('reviews', { Type: 'Monthly', Period: "'" + lm, Score: 7, Wins: 'Sample: kept to the grocery budget; finished module 1.', Lessons: 'Sample: dining out crept up when work got busy.', Focus: 'Sample: cook on Sundays; move savings on payday; book the 10 km race.', MoneyNotes: 'Sample: R600 over on dining out.', Gratitude: 'Sample: family, health, a steady job.', Status: 'Done', Snapshot: JSON.stringify(reviewData_('Monthly', lm, null)), Demo: 'yes' });
+  // sample Google Calendar events, only in the in-browser demo (never written to a real calendar)
+  if (typeof BROWSER_DEMO_ !== 'undefined') {
+    const cal = CalendarApp.getDefaultCalendar(), at = (n, h, m) => { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, h, m || 0); return d; };
+    [[1, 9, 'Sample: dentist check-up'], [3, 18, 'Sample: small group meeting'], [6, 10, 'Sample: lunch with a client'], [9, 14, 'Sample: course webinar'], [12, 8, 'Sample: car service'], [20, 19, 'Sample: family dinner']]
+      .forEach(e => cal.createEvent(e[2], at(e[0], e[1]), at(e[0], e[1] + 1)));
+  }
   log_('system', 'demo_loaded', 'Sample data', files.length + ' sample statements');
   return 'Sample data loaded: 4 sample accounts, ' + files.length + ' statements, 7 goals with tasks. Every row is marked Demo = yes.';
 }

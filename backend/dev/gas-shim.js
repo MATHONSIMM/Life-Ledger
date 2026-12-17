@@ -112,8 +112,18 @@ function createGas(opts) {
       fetch: url => (opts.fetchStatus ? { getResponseCode: () => opts.fetchStatus(url), getContentText: () => '' } : { getResponseCode: () => 200, getContentText: () => '' }),
       fetchAll: reqs => reqs.map(r => globals.UrlFetchApp.fetch(r.url)),
     },
-    CalendarApp: (() => { const series = {}; let n = 0; const cal = { createEventSeries: (title, start, end, rule, opt) => { const id = 'ser' + (++n); const sr = { title, start, end, opt, reminders: [], getId: () => id, removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; } }; series[id] = sr; return sr; }, getEventSeriesById: id => series[id] || null };
-      return { getDefaultCalendar: () => cal, newRecurrence: () => { const r = { addMonthlyRule: () => r, onlyOnMonthDay: () => r }; return r; }, _series: series }; })(),
+    CalendarApp: (() => { const series = {}; let n = 0;
+      const persist = () => props.set('__CAL__', JSON.stringify(Object.keys(series).map(id => { const e = series[id]; return { id, title: e.title, start: e.start.toISOString(), end: e.end.toISOString(), opt: e.opt || null, rule: e.rule ? { kind: e.rule.kind, every: e.rule.every } : null, allDay: e.allDay }; })));
+      const mk = (title, start, end, opt, rule, keepId) => { const id = keepId || ('ev' + (++n)); const sr = { title, start, end, opt, rule, allDay: false, reminders: [], getId: () => id, getTitle: () => title, getStartTime: () => start, isAllDayEvent: () => sr.allDay, getLocation: () => (opt && opt.location) || '', removeAllReminders() { sr.reminders = []; }, addPopupReminder(m) { sr.reminders.push(m); }, deleteEventSeries() { delete series[id]; persist(); } }; series[id] = sr; if (!keepId) persist(); return sr; };
+      try { JSON.parse(props.get('__CAL__') || '[]').forEach(e => { const x = mk(e.title, new Date(e.start), new Date(e.end), e.opt, e.rule, e.id); x.allDay = e.allDay; n = Math.max(n, Number(String(e.id).slice(2)) || 0); }); } catch (e) { /* none */ }
+      const cal = { createEventSeries: (t, s1, e1, rule, opt) => mk(t, s1, e1, opt, rule || {}), createEvent: (t, s1, e1, opt) => mk(t, s1, e1, opt, null), createAllDayEvent: (t, d, opt) => { const e = mk(t, d, d, opt, null); e.allDay = true; persist(); return e; }, getEventSeriesById: id => series[id] || null,
+        getEvents: (from, to) => { const out = []; Object.keys(series).forEach(id => { const e = series[id];
+          if (!e.rule) { if (e.start >= from && e.start < to) out.push(e); return; }
+          // repeating: monthly (same day) or weekly or daily, expanded inside the range
+          for (let d = new Date(e.start); d < to; ) { if (d >= from) out.push(Object.assign({}, e, { getStartTime: (x => () => x)(new Date(d)) })); if (e.rule.kind === 'daily') d.setDate(d.getDate() + 1); else if (e.rule.kind === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + (e.rule.every || 1)); }
+        }); return out.sort((a, b) => a.getStartTime() - b.getStartTime()); } };
+      const rec = () => { const r = { kind: 'monthly', every: 1, addMonthlyRule: () => { r.kind = 'monthly'; return r; }, addWeeklyRule: () => { r.kind = 'weekly'; return r; }, addDailyRule: () => { r.kind = 'daily'; return r; }, addYearlyRule: () => { r.kind = 'monthly'; r.every = 12; return r; }, interval: k => { r.every = k; return r; }, onlyOnMonthDay: () => r }; return r; };
+      return { getDefaultCalendar: () => cal, newRecurrence: rec, _series: series }; })(),
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() { }, newTrigger: () => { const c = { timeBased: () => c, everyDays: () => c, atHour: () => c, create: () => ({}) }; return c; } },
     Logger: { log: () => { } },
     DriveApp: drive,

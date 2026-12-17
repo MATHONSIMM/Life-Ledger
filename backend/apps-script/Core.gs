@@ -45,7 +45,7 @@ const TABS = {
   // life
   Goals: ['GoalID', 'Created', 'Title', 'Area', 'Horizon', 'Year', 'Quarter', 'ParentID', 'Why', 'Measure', 'Target', 'Unit', 'StartValue', 'Current', 'AccountID',
     'CategoryID', 'Start', 'Due', 'Status', 'Priority', 'Color', 'Notes', 'Updated', 'Demo'],
-  Tasks: ['TaskID', 'Created', 'GoalID', 'Title', 'Due', 'Repeat', 'Status', 'Priority', 'Notes', 'Completed', 'CreatedBy', 'Updated', 'Demo'],
+  Tasks: ['TaskID', 'Created', 'GoalID', 'Title', 'Due', 'Repeat', 'Status', 'Priority', 'Notes', 'Completed', 'CreatedBy', 'Updated', 'Demo', 'CalEventID'],
   CheckIns: ['CheckID', 'Created', 'GoalID', 'Date', 'Value', 'Note', 'Demo'],
   Reviews: ['ReviewID', 'Created', 'Type', 'Period', 'Score', 'Wins', 'Lessons', 'Focus', 'MoneyNotes', 'Gratitude', 'Snapshot', 'Status', 'Updated', 'Demo'],
   Settings: ['Key', 'Value', 'Updated', 'UpdatedBy'],

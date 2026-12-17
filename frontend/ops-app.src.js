@@ -52,23 +52,35 @@
   function csv(rows) { return rows.map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); }
   function download(name, text) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 
-  /* ---------------- menu ---------------- */
+  /* ---------------- menu: top-level links and groups that open and close ---------------- */
   var NAV = [
-    { g: 'Overview', items: [['dashboard', 'Dashboard', 'grid', 'dashboard.view'], ['month', 'This month', 'pie', 'money.view'], ['reports', 'Reports', 'chart', 'reports.view']] },
-    { g: 'Money', items: [['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
-      ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'],
-      ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Mapping rules', 'repeat', 'money.view']] },
-    { g: 'Life', items: [['plan', 'Year plan', 'calendar', 'goals.view'], ['goals', 'Goals', 'target', 'goals.view'], ['tasks', 'Tasks', 'check', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
-    { g: 'Settings', items: [['activity', 'Activity log', 'clock', 'audit.view'], ['settings', 'Settings', 'settings', 'settings.view']] },
+    { top: ['dashboard', 'Dashboard', 'grid', 'dashboard.view'] },
+    { g: 'Finances', icon: 'money', items: [['month', 'This month', 'pie', 'money.view'], ['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
+      ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['reports', 'Reports', 'chart', 'reports.view'], ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Mapping rules', 'repeat', 'money.view']] },
+    { g: 'Goals and plan', icon: 'target', items: [['goals', 'Goals', 'target', 'goals.view'], ['plan', 'Year plan', 'flag', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
+    { top: ['tasks', 'Tasks', 'check', 'goals.view'] },
+    { top: ['calendar', 'Calendar', 'calendar', 'dashboard.view'] },
+    { g: 'Settings', icon: 'settings', items: [['settings', 'Settings', 'settings', 'settings.view'], ['activity', 'Activity log', 'clock', 'audit.view']] },
   ];
+  function navOpen() { try { return JSON.parse(localStorage.getItem('ll-nav-open') || '{"Finances":1,"Goals and plan":1}'); } catch (e) { return {}; } }
   function drawNav() {
+    var open = navOpen();
+    var link = function (i, sub) { return '<a href="#/' + i[0] + '" data-nav="' + i[0] + '"' + (sub ? ' class="sub"' : '') + '>' + ic(i[2]) + ' <span>' + i[1] + '</span><span class="count" data-count="' + i[0] + '" hidden></span></a>'; };
     $('#ops-nav').innerHTML = NAV.map(function (g) {
-      var items = g.items.filter(function (i) { return can(i[3]); });
-      if (!items.length) return '';
-      return '<div class="sidebar-group"><div class="sidebar-group-label">' + g.g + '</div>' + items.map(function (i) { return '<a href="#/' + i[0] + '" data-nav="' + i[0] + '">' + ic(i[2]) + ' ' + i[1] + '<span class="count" data-count="' + i[0] + '" hidden></span></a>'; }).join('') + '</div>';
+      if (g.top) return can(g.top[3]) ? link(g.top) : '';
+      var items = g.items.filter(function (i) { return can(i[3]); }); if (!items.length) return '';
+      return '<div class="nav-group' + (open[g.g] ? ' is-open' : '') + '" data-group="' + esc(g.g) + '"><button type="button" class="nav-head" aria-expanded="' + (open[g.g] ? 'true' : 'false') + '">' + ic(g.icon) + ' <span>' + g.g + '</span><span class="count" data-gcount hidden></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="nav-items">' + items.map(function (i) { return link(i, true); }).join('') + '</div></div>';
     }).join('');
+    $('#ops-nav').addEventListener('click', function (e) {
+      var h = e.target.closest('.nav-head'); if (!h) return;
+      var grp = h.parentNode, on = !grp.classList.contains('is-open'); grp.classList.toggle('is-open', on); h.setAttribute('aria-expanded', on ? 'true' : 'false');
+      var o = navOpen(); o[grp.getAttribute('data-group')] = on ? 1 : 0; try { localStorage.setItem('ll-nav-open', JSON.stringify(o)); } catch (x) { /* storage blocked */ }
+    });
   }
-  function setActive(r) { $$('#ops-nav a').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-nav') === r); }); }
+  function setActive(r) {
+    $$('#ops-nav a').forEach(function (a) { var on = a.getAttribute('data-nav') === r; a.classList.toggle('is-active', on); if (on) { var g = a.closest('.nav-group'); if (g && !g.classList.contains('is-open')) { g.classList.add('is-open'); g.firstChild.setAttribute('aria-expanded', 'true'); } } });
+    $$('#ops-nav .nav-group').forEach(function (g) { g.classList.toggle('has-active', !!$('a.is-active', g)); });
+  }
   function setTitle(t) { $('#ops-title').textContent = t; document.title = t + ' | Life Ledger'; }
 
   /* ---------------- field definitions (forms and detail pages) ---------------- */
@@ -286,6 +298,7 @@
     var body = '<div class="qg"><div class="form-group"><label>Task</label><input class="form-control form-control--lg" name="Title" value="' + esc(p.Title || '') + '" placeholder="e.g. Read 20 pages" required autofocus></div>' +
       '<div class="form-group"><label>When</label><div class="pick-row" data-when>' + whens.map(function (w) { return '<button type="button" class="pick' + ((p.Due || '') === w[0] ? ' on' : '') + '" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '<input class="form-control form-control--sm" type="date" name="Due" value="' + esc(p.Due || '') + '"></div></div>' +
       '<div class="form-group"><label>Repeat</label><div class="pick-row" data-rep>' + reps.concat(['Quarterly', 'Yearly'].indexOf(p.Repeat) !== -1 ? [[p.Repeat, p.Repeat]] : []).map(function (r) { return '<button type="button" class="pick' + ((p.Repeat || 'Never') === r[0] ? ' on' : '') + '" data-v="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div><input type="hidden" name="Repeat" value="' + esc(p.Repeat || 'Never') + '"></div>' +
+      (A.demo ? '' : '<label class="choice-inline qt-cal"><input type="checkbox" name="cal"' + (t && t.CalEventID ? ' checked' : '') + '> Put it in my Google Calendar (reminds my phone)</label>') +
       '<div class="form-group"><label>For a goal (optional)</label><select class="form-control" name="GoalID"><option value="">No goal</option>' + L('goals').map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === p.GoalID ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join('') + '</select></div>' +
       (t ? '<details class="qg-more"><summary>More: notes, priority</summary><div class="form-group"><label>Priority</label><select class="form-control" name="Priority">' + L('priorities').map(function (x) { return '<option' + (x === (p.Priority || 'Normal') ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div><div class="form-group"><label>Notes</label><textarea class="form-control" rows="2" name="Notes">' + esc(p.Notes || '') + '</textarea></div></details>' : '') + '</div>';
     return new Promise(function (res) {
@@ -293,7 +306,10 @@
         var data = { Title: f.Title.value.trim(), Due: f.Due.value, Repeat: f.Repeat.value, GoalID: f.GoalID.value };
         if (t) { data.id = t.id; data.Priority = f.Priority.value; data.Notes = f.Notes.value; }
         if (data.Repeat !== 'Never' && !data.Due) data.Due = dayPlus(0);
-        return api('save', { entity: 'tasks', data: data }).then(function (r) { toast(t ? 'Task saved' : 'Task added'); res(r.id); });
+        return api('save', { entity: 'tasks', data: data }).then(function (r) {
+          var addCal = f.cal && f.cal.checked && data.Due && !(t && t.CalEventID && t.Due === data.Due);
+          return (addCal ? api('taskToCalendar', { id: r.id }).then(function () { toast('Task added and put in Google Calendar'); }, function (x) { toast('Task saved. ' + x.message, 'bad'); }) : Promise.resolve(toast(t ? 'Task saved' : 'Task added'))).then(function () { res(r.id); });
+        });
       });
       var f = $('form', m.el);
       m.el.addEventListener('click', function (e) {
@@ -681,51 +697,87 @@
   function refreshLists() { return api('settings').then(function (s) { S.settings = s; S.lists = s.lists; }); }
   function kpi(icon, value, label, sub, href, cls) { return '<a class="kpi kpi--' + (cls || 0) + '" href="' + (href || '#/dashboard') + '"><div class="kpi-icon">' + ic(icon) + '</div><div class="kpi-value">' + value + '</div><div class="kpi-label">' + esc(label) + '</div><div class="kpi-sub">' + sub + '</div></a>'; }
 
-  /* ---- dashboard ---- */
+  /* ---- dashboard: five questions, next actions, upcoming dates, quick actions ---- */
+  function pctChip(v, goodWhenUp) { if (v === null || v === undefined || !isFinite(v)) return ''; var up = v >= 0, good = goodWhenUp ? up : !up; return '<span class="chip-pct ' + (good ? 'good' : 'bad') + '">' + (up ? '↑' : '↓') + ' ' + Math.abs(v).toFixed(1) + '%</span>'; }
+  function sideMonth(tm) { var el = $('#side-month'); if (!el || !tm) return; el.hidden = false; el.href = '#/reconcile';
+    el.innerHTML = '<span class="sm-ic">' + ic('calendar') + '</span><span><b>This month</b><small>' + esc(tm.label) + '</small></span><span class="sm-st ' + (tm.reconciled ? 'ok' : 'no') + '">' + ic(tm.reconciled ? 'check' : 'clock', 'ic-xs') + (tm.reconciled ? ' Reconciled' : ' Not closed yet') + '</span><span class="sm-days"><b>' + tm.daysToEnd + '</b> days to month-end</span>'; }
+  var GROUP_IC = { Housing: 'home', Food: 'receipt', Transport: 'arrow', Personal: 'user', Family: 'users', Subscriptions: 'repeat', Health: 'heart', Education: 'book', Giving: 'gift', 'Loans & credit': 'scale', 'Bank charges': 'info', Other: 'tag', 'Not mapped yet': 'tag' };
+  var AREA_IC = { 'Finance': 'money', 'Career': 'growth', 'Learning': 'book', 'Business (M-Tech)': 'chart', 'Health & fitness': 'heart', 'Faith & spirit': 'star', 'Family & relationships': 'users', 'Personal growth': 'target', 'Home & lifestyle': 'home', 'Giving & community': 'gift' };
   function dashboard() {
     setTitle('Dashboard');
     var pre = S.bootDash; S.bootDash = null;
-    return (pre ? Promise.resolve(pre) : api('dashboard')).then(function (d) {
-      mergeRefs(d);
-      var k = d.kpis, h = new Date().getHours(), c = d.charts || {};
-      var first = (d.name || S.me.name || '').replace(/^Demo /, '').split(' ')[0] || 'there';
-      var html = '<div class="page-intro"><div><h1>' + (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + esc(first) + '</h1><p>' + (d.theme ? 'Your word for the year: <b class="theme-word">' + esc(d.theme) + '</b>. ' : '') + (d.monthLabel ? esc(d.monthLabel) + ' so far, your goals and what needs you.' : 'Your goals and what needs you.') + '</p></div><div class="toolbar-right">' +
-        (can('imports.run') ? '<a class="btn btn--ghost btn--sm" href="#/import">' + ic('upload') + ' Import statements</a>' : '') + (can('goals.edit') ? '<button class="btn btn--ghost btn--sm" data-q-new="tasks">+ Task</button><button class="btn btn--primary btn--sm" data-q-new="goals">+ Goal</button>' : '') + '</div></div>';
-      if (d.statementDay && can('imports.run')) {
-        var sd = d.statementDay, pm = shiftMonth(thisMonth(), -1);
-        html += '<section class="money-date' + (sd.daysAway <= 2 ? ' is-soon' : '') + '"><div class="md-when"><b>' + (sd.daysAway === 0 ? 'Today' : sd.daysAway === 1 ? 'Tomorrow' : sd.daysAway + ' days') + '</b><small>' + (sd.daysAway > 1 ? 'to your money date, ' : '') + date(sd.next) + '</small></div><ol class="md-steps">' +
-          [['#/import', 'upload', 'Import', 'Drop statements in Drive, import'], ['#/map', 'tag', 'Map', 'Give every payee a category'], ['#/reconcile?m=' + pm, 'checksquare', 'Reconcile', 'Match the bank, close ' + monthLabel(pm)], ['#/review?type=Monthly&period=' + pm, 'book', 'Review', 'Wins, lessons, next focus']]
-            .map(function (s, i) { return '<li><a href="' + s[0] + '"><span class="md-n">' + (i + 1) + '</span><span><b>' + s[2] + '</b><small>' + s[3] + '</small></span></a></li>'; }).join('') + '</ol></section>';
+    var month = S.listState.dashMonth || '';
+    return (pre && !month ? Promise.resolve(pre) : api('dashboard', { month: month })).then(function (d) {
+      mergeRefs(d); sideMonth(d.thisMonth);
+      var k = d.kpis, money_ = k.netWorth !== undefined, life = k.goalsActive !== undefined;
+      var months = (d.months || []).slice(0, 18);
+      var head = '<div class="dash-head"><div><h1>Dashboard</h1><p>' + (d.theme ? 'Word for the year: <b class="theme-word">' + esc(d.theme) + '</b> · ' : '') + 'Your financial position, progress and next actions at a glance.</p></div>' +
+        (money_ ? '<label class="month-pick">' + ic('calendar') + '<select data-dmonth aria-label="Month">' + months.map(function (m) { return '<option value="' + m + '"' + (m === d.month ? ' selected' : '') + '>' + esc(monthLabelLong(m)) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+      var kp = '';
+      if (money_) {
+        kp += '<a class="kp kp--nw" href="#/reports"><span class="kp-h">' + ic('scale') + ' Net worth</span><b>' + money(Math.round(k.netWorth)) + '</b><span class="kp-s">' + pctChip(k.netWorthPct, true) + ' vs ' + esc(monthLabel(shiftMonth(d.month, -1)).slice(0, 3)) + ' (' + moneyShort(k.netWorthPrev) + ')</span></a>';
+        kp += '<a class="kp kp--sp" href="#/month?m=' + d.month + '"><span class="kp-h">' + ic('receipt') + ' Monthly spending</span><b>' + money(Math.round(k.spent)) + '</b><span class="kp-s">vs budget ' + money(Math.round(k.budgetSpend)) + ' ' + (k.budgetSpend ? pctChip(k.spendVsBudgetPct, false) : '') + '</span></a>';
+        kp += '<a class="kp kp--bs" href="#/budget"><span class="kp-h">' + ic('pie') + ' Budget status</span><b>' + k.budgetUsedPct + '%</b><span class="kp-s">of budget used</span>' + meter(k.budgetUsedPct) + '</a>';
       }
-      var cards = [];
-      if (k.income !== undefined) {
-        cards.push(kpi('money', moneyShort(k.income), 'Income in ' + (d.monthLabel || 'the month'), 'last month ' + moneyShort(k.prevIncome), '#/month', 0));
-        cards.push(kpi('receipt', moneyShort(k.spent), 'Spent', pct(k.spent, k.budgetOut) + '% of the planned ' + moneyShort(k.budgetOut), '#/month', 1));
-        cards.push(kpi('wallet', '<span class="' + (k.left < 0 ? 'amt-out' : '') + '">' + moneyShort(k.left) + '</span>', 'Left over', 'after spending, saving and debt', '#/month', 2));
-        cards.push(kpi('growth', k.savingsRate + '%', 'Savings rate', 'target ' + k.savingsTarget + '% · ' + moneyShort(k.saved) + ' saved', '#/reports', 3));
-        cards.push(kpi('scale', moneyShort(k.netWorth), 'Net worth', (k.netWorthChange >= 0 ? '+' : '') + moneyShort(k.netWorthChange) + ' this month', '#/reports', 4));
+      if (life) {
+        kp += '<a class="kp kp--gl" href="#/goals"><span class="kp-h">' + ic('target') + ' Active goals</span><b>' + k.goalsActive + '</b><span class="kp-s">' + k.goalsOnTrack + ' on track · <span class="' + (k.goalsBehind ? 'late' : '') + '">' + k.goalsBehind + ' behind</span></span></a>';
+        kp += '<a class="kp kp--tk" href="#/tasks"><span class="kp-h">' + ic('checksquare') + ' Tasks due</span><b>' + k.tasksWeek + '</b><span class="kp-s">this week' + (k.tasksLate ? ' · <span class="late">' + k.tasksLate + ' overdue</span>' : '') + '</span></a>';
       }
-      if (k.goalsActive !== undefined) {
-        cards.push(kpi('target', k.yearProgress + '%', 'This year\'s goals', k.goalsActive + ' active goals', '#/plan', 5));
-        cards.push(kpi('check', k.tasksOpen, 'Open tasks', k.tasksLate ? '<span class="late">' + k.tasksLate + ' overdue</span>' : 'nothing overdue', '#/tasks', 6));
+      var q = [];
+      if (money_) {
+        q.push('<section class="q q-1"><div class="q-head"><span class="q-n">1</span><div><h2>Where do I stand financially?</h2><p>Overview of my money, assets and liabilities.</p></div></div>' +
+          '<div class="stand"><a href="#/accounts"><span>' + ic('wallet') + ' Total assets</span><b>' + money(Math.round(k.assets)) + '</b></a><a href="#/insights"><span>' + ic('scale') + ' Total liabilities</span><b>(' + money(Math.round(Math.abs(k.liabilities))) + ')</b></a><a class="is-total" href="#/reports"><span>= Net worth</span><b>' + money(Math.round(k.netWorth)) + '</b></a></div></section>');
+        q.push('<section class="q q-2"><div class="q-head"><span class="q-n">2</span><div><h2>Am I spending according to my budget?</h2><p>Actual spending against budget by group (' + esc(d.monthLabel) + ').</p></div></div>' +
+          (d.budgetGroups.length ? '<div class="bg-list">' + d.budgetGroups.slice(0, 7).map(function (g) { return '<a class="bg-row" href="#/month?m=' + d.month + '"><span class="bg-name">' + ic(GROUP_IC[g.name] || 'tag') + ' ' + esc(g.name) + '</span>' + (g.budget ? meter(g.pct) : '<span class="meter meter--near"><i style="width:100%"></i></span>') + '<span class="bg-amt"><b>' + money(Math.round(g.actual)) + '</b>' + (g.budget ? ' / ' + money(Math.round(g.budget)) : '') + '</span><span class="bg-pct">' + (g.pct === null ? '–' : g.pct + '%') + '</span></a>'; }).join('') + '</div>' : '<p class="text-muted">No spending yet this month.</p>') + '</section>');
       }
-      html += '<div class="kpi-grid">' + cards.join('') + '</div><div class="dash-grid">';
-      if (c.flow) html += '<section class="card span-2"><div class="card-header"><div><h2 class="card-title">Money in and out</h2><span class="card-sub">Last 6 months</span></div><a class="card-sub" href="#/reports">Reports</a></div><div class="rep-chart" id="ch-flow"></div></section>';
-      html += '<section class="card"><div class="card-header"><h2 class="card-title">Needs attention</h2><span class="count-pill">' + d.attention.length + '</span></div>' + (d.attention.length ? '<ul class="attn">' + d.attention.map(function (a) { return '<li><a href="' + a.href + '">' + ic(a.kind === 'budget' ? 'alert' : a.kind === 'goals' ? 'target' : a.kind === 'tasks' ? 'check' : a.kind === 'review' ? 'book' : 'info') + '<span>' + esc(a.text) + (a.action ? '<small>' + esc(a.action) + '</small>' : '') + '</span></a></li>'; }).join('') + '</ul>' : '<div class="empty empty--sm">' + ic('check') + '<p>All clear.</p></div>') + '</section>';
-      if (d.goals) html += '<section class="card span-2"><div class="card-header"><div><h2 class="card-title">Goals</h2><span class="card-sub">Progress, and the line where you should be by now</span></div><a class="card-sub" href="#/goals">All goals</a></div>' + (d.goals.length ? '<div class="goal-list">' + d.goals.map(goalRow).join('') + '</div>' : '<div class="empty empty--sm"><p>No goals yet. Start with one for the year.</p></div>') + '</section>';
-      if (d.tasks) html += '<section class="card"><div class="card-header"><h2 class="card-title">Today and this week</h2><a class="card-sub" href="#/tasks">All tasks</a></div>' + (d.tasks.length ? '<ul class="checklist">' + d.tasks.map(taskCheck).join('') + '</ul>' : '<p class="text-muted">Nothing due this week.</p>') + '</section>';
-      if (d.budget && d.budget.length) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Budget</h2><span class="card-sub">' + esc(d.monthLabel) + ', most used first</span></div><a class="card-sub" href="#/month">The month</a></div><div class="budget-mini">' + d.budget.map(function (l) { return '<a href="#/transactions?m=' + d.month + '&cat=' + l.id + '"><span><b>' + esc(l.name) + '</b><small>' + money(l.actual) + ' of ' + money(l.budget) + '</small></span>' + meter(l.pct) + '</a>'; }).join('') + '</div></section>';
-      if (c.groups && c.groups.length) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Where it went</h2><span class="card-sub">Spending by group, ' + esc(d.monthLabel) + '</span></div></div><div id="ch-groups"></div></section>';
-      if (c.netWorth) html += '<section class="card"><div class="card-header"><div><h2 class="card-title">Net worth</h2><span class="card-sub">12 months</span></div></div><div class="chart-box chart-box--sm" id="ch-nw"></div></section>';
-      if (d.accounts && d.accounts.length) html += '<section class="card span-2"><div class="card-header"><h2 class="card-title">Accounts</h2><a class="card-sub" href="#/accounts">All</a></div><div class="fund-grid fund-grid--dash">' + d.accounts.map(function (a) { return '<a class="fund-card" href="#/accounts/' + encodeURIComponent(a.id) + '"' + tagStyle(okColor(a.color) || '#047857') + '><small>' + esc(a.name) + '</small><b>' + amt(a.Balance) + '</b><span>' + (a.Utilisation !== undefined ? a.Utilisation + '% of limit used · ' : '') + (a.LastStatement ? 'statement to ' + date(a.LastStatement) : 'no statement yet') + '</span></a>'; }).join('') + '</div></section>';
-      html += '</div>';
-      view.innerHTML = html;
-      var P = pal();
-      if (c.flow) colChart($('#ch-flow'), c.flow.map(function (m) { return m.label; }), [{ name: 'Income', color: P[2], money: true, data: c.flow.map(function (m) { return m.income; }) }, { name: 'Spent', color: P[0], money: true, data: c.flow.map(function (m) { return m.spent; }) }, { name: 'Saved and debt repaid', color: P[1], money: true, data: c.flow.map(function (m) { return m.saved; }) }], false, true);
-      if (c.groups && c.groups.length) donutChart($('#ch-groups'), c.groups.map(function (g) { return g.name; }), { name: 'Spent', money: true, data: c.groups.map(function (g) { return g.amount; }) }, P);
-      if (c.netWorth) lineChart($('#ch-nw'), c.netWorth.map(function (m) { return shortLabel(m.label); }), [{ name: 'Net worth', data: c.netWorth.map(function (m) { return m.net; }), color: P[2] }], true);
+      q.push('<section class="q q-3"><div class="q-head"><span class="q-n">3</span><div><h2>What needs my attention?</h2><p>Items that need action or follow-up.</p></div></div>' +
+        (d.attention.length ? '<div class="att-list">' + d.attention.map(function (a) { return '<a class="att att--' + a.kind + '" href="' + a.href + '">' + ic(a.icon || 'info') + '<span>' + esc(a.text) + '</span><svg class="chev-r" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>'; }).join('') + '</div>' : '<div class="empty empty--sm">' + ic('check') + '<p>All clear. Nothing needs you.</p></div>') + '</section>');
+      if (life) q.push('<section class="q q-4"><div class="q-head"><span class="q-n">4</span><div><h2>Am I making progress towards my goals?</h2><p>Key goals and where they stand.</p></div></div>' +
+        (d.goals.length ? '<div class="gp-list">' + d.goals.map(function (g) { var col = okColor(g.color) || '#047857'; return '<a class="gp" href="#/goals/' + encodeURIComponent(g.id) + '"' + tagStyle(col) + '><span class="gp-ic">' + ic(AREA_IC[g.area] || 'target') + '</span><span class="gp-t">' + esc(g.title) + '</span>' + meter(g.Progress, { cls: g.Pace === 'Behind' || g.Pace === 'Past due' ? 'near' : 'ok', mark: g.Expected }) + '<span class="gp-p">' + g.Progress + '%</span><span class="gp-d">' + ic('calendar', 'ic-xs') + ' ' + (g.due ? esc(monthLabel(g.due.slice(0, 7))) : '–') + '</span></a>'; }).join('') + '</div>' : '<div class="empty empty--sm"><p>No goals yet.</p><button class="btn btn--primary btn--sm" data-q-new="goals">Add a goal</button></div>') + '</section>');
+      if (life) q.push('<section class="q q-5 span-all"><div class="q-head"><span class="q-n">5</span><div><h2>What must I do next?</h2><p>A focused plan for the next few days.</p></div></div><div class="next-row">' +
+        [['today', 'check', 'Today', d.next.today, 'Tasks due today' + (d.next.late ? ', ' + d.next.late + ' overdue' : '')], ['week', 'calendar', 'This week', d.next.week, 'Payments, tasks, goal updates'], ['month', 'flag', 'This month', d.next.month, 'Close, review and set next month']].map(function (x, i) {
+          return '<a class="nx-card' + (i === 0 ? ' is-main' : '') + '" href="#/tasks?due=' + x[0] + '">' + ic(x[1]) + '<span><b>' + x[2] + ' (' + x[3] + ')</b><small>' + x[4] + '</small></span><svg class="chev-r" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>'; }).join('') + '</div></section>');
+      var right = '<aside class="dash-side"><section class="card side-card"><div class="sc-head">' + ic('check') + '<div><h2>Your next actions</h2><p>What to do now and next.</p></div></div><ul class="na-list">' +
+        (d.actions.length ? d.actions.slice(0, 7).map(function (a) { return '<li>' + (a.taskId && can('goals.edit') ? '<label class="check"><input type="checkbox" data-done="' + esc(a.taskId) + '"><span></span></label>' : '<span class="na-dot"></span>') + '<a href="' + (a.href || '#/tasks/' + a.taskId) + '">' + esc(a.text) + (a.due ? '<small class="' + (a.soon ? 'due-soon' : '') + '">' + (a.due < d.today ? 'Overdue · ' : a.due === d.today ? 'Today · ' : 'Due ') + date(a.due) + '</small>' : '') + '</a></li>'; }).join('') : '<li class="text-muted">Nothing waiting. Enjoy the day.</li>') + '</ul></section>' +
+        '<section class="card side-card"><div class="sc-head">' + ic('calendar') + '<div><h2>Upcoming dates</h2><p>Next three weeks · <a href="#/calendar">Calendar</a></p></div></div>' + (d.upcoming.length ? '<ul class="ud-list">' + d.upcoming.map(function (u) { return '<li><i class="ud-dot ud--' + u.kind + '"></i><a href="' + (u.href || '#/calendar') + '">' + esc(u.title) + (u.amount ? ' <small>' + money(u.amount) + '</small>' : '') + '</a><span>' + esc(dayShort(u.date)) + (u.time ? ' ' + esc(u.time) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="text-muted">Nothing in the next three weeks.</p>') + '</section>' +
+        '<section class="card side-card"><div class="sc-head">' + ic('bulb') + '<div><h2>Quick actions</h2></div></div><div class="qa-grid">' +
+        (can('money.edit') ? '<button class="qa" data-qa="tx">' + ic('receipt') + '<span>Add transaction</span></button>' : '') + (can('goals.edit') ? '<button class="qa" data-qa="goal">' + ic('target') + '<span>Add goal</span></button><button class="qa" data-qa="task">' + ic('checksquare') + '<span>Add task</span></button>' : '') +
+        (can('reports.view') ? '<a class="qa" href="#/reports">' + ic('chart') + '<span>Run reports</span></a>' : '') + (can('imports.run') ? '<a class="qa" href="#/import">' + ic('upload') + '<span>Import statements</span></a>' : '') + (can('goals.edit') ? '<button class="qa" data-qa="voice"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Say it</span></button>' : '') + '</div></section></aside>';
+      view.innerHTML = head + '<div class="dash2"><div class="dash-main"><div class="kp-row">' + kp + '</div><div class="q-grid">' + q.join('') + '</div></div>' + right + '</div>';
+      var dm = $('[data-dmonth]'); if (dm) dm.addEventListener('change', function () { S.listState.dashMonth = dm.value === thisMonth() ? '' : dm.value; rerender(); });
       wireTaskChecks(view);
-      view.addEventListener('click', function (e) { var qn = e.target.closest('[data-q-new]'); if (qn) { var en = qn.getAttribute('data-q-new'); editForm(en).then(function (id) { refreshLists(); go('#/' + en + '/' + id); }); } });
+      view.addEventListener('click', function (e) {
+        var qa = e.target.closest('[data-qa]'), qn = e.target.closest('[data-q-new]');
+        var what = qa ? qa.getAttribute('data-qa') : qn ? (qn.getAttribute('data-q-new') === 'goals' ? 'goal' : 'task') : '';
+        if (what === 'tx') editForm('transactions', null, { Date: today() }).then(rerender);
+        if (what === 'goal') editForm('goals').then(function (id) { go('#/goals/' + id); });
+        if (what === 'task') editForm('tasks').then(rerender);
+        if (what === 'voice') openVoice();
+      });
+    });
+  }
+  function monthLabelLong(k) { var p = String(k).split('-'); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(p[1]) - 1] + ' ' + p[0]; }
+  function dayShort(s) { var d = new Date(s + 'T00:00:00'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ', ' + d.getDate() + ' ' + MON[d.getMonth()]; }
+
+  /* ---- calendar: Google Calendar events plus everything dated in Life Ledger ---- */
+  function calendarPage() {
+    setTitle('Calendar');
+    var st = S.listState.cal = S.listState.cal || { month: thisMonth() };
+    return api('calendar', { month: st.month }).then(function (d) {
+      var by = {}; d.items.forEach(function (i) { (by[i.date] = by[i.date] || []).push(i); });
+      var p = d.month.split('-').map(Number), first = new Date(p[0], p[1] - 1, 1), startDow = (first.getDay() + 6) % 7, days = new Date(p[0], p[1], 0).getDate(), t = today();
+      var cells = ''; for (var i = 0; i < startDow; i++) cells += '<div class="lc-cell is-empty"></div>';
+      for (var dd = 1; dd <= days; dd++) { var key = d.month + '-' + ('0' + dd).slice(-2), list = by[key] || [];
+        cells += '<div class="lc-cell' + (key === t ? ' is-today' : key < t ? ' is-past' : '') + '"><span class="lc-day">' + dd + '</span>' + list.slice(0, 4).map(function (x) { return '<a class="lc-item ci--' + x.kind + '" href="' + (x.href || '#/calendar') + '" title="' + esc(x.title) + '">' + (x.time ? '<b>' + esc(x.time) + '</b> ' : '') + esc(x.title) + '</a>'; }).join('') + (list.length > 4 ? '<small class="lc-more">+' + (list.length - 4) + ' more</small>' : '') + '</div>'; }
+      var agenda = d.items.filter(function (x) { return x.date >= (d.month === thisMonth() ? t : d.month + '-01'); });
+      view.innerHTML = '<div class="page-intro"><div><h1>' + esc(monthLabelLong(d.month)) + '</h1><p>' + (d.googleConnected ? 'Your Google Calendar events together with tasks, goal deadlines, your money date and the payments and income Life Ledger expects.' : 'Tasks, goal deadlines, your money date and expected payments. Your Google Calendar appears here once the backend is connected.') + '</p></div><div class="toolbar-right"><div class="seg"><button class="seg-btn" data-cm="-1">‹</button><button class="seg-btn on" data-cm="0">Today</button><button class="seg-btn" data-cm="1">›</button></div>' + (can('goals.edit') ? '<button class="btn btn--primary btn--sm" data-newtask>+ Task</button>' : '') + '</div></div>' +
+        '<div class="lc-legend">' + [['event', 'Google Calendar'], ['task', 'Task'], ['goal', 'Goal deadline'], ['payment', 'Expected payment'], ['income', 'Expected income'], ['moneydate', 'Money date']].map(function (x) { return '<span><i class="ud-dot ud--' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>' +
+        '<div class="lc-wrap"><div class="lc-grid"><div class="lc-dow">Mon</div><div class="lc-dow">Tue</div><div class="lc-dow">Wed</div><div class="lc-dow">Thu</div><div class="lc-dow">Fri</div><div class="lc-dow">Sat</div><div class="lc-dow">Sun</div>' + cells + '</div>' +
+        '<section class="card lc-agenda"><div class="card-header"><h2 class="card-title">Coming up</h2></div>' + (agenda.length ? '<ul class="ud-list">' + agenda.slice(0, 30).map(function (u) { return '<li><i class="ud-dot ud--' + u.kind + '"></i><a href="' + (u.href || '#/calendar') + '">' + esc(u.title) + (u.amount ? ' <small>' + money(u.amount) + '</small>' : '') + '</a><span>' + esc(dayShort(u.date)) + (u.time ? ' ' + esc(u.time) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="text-muted">Nothing else this month.</p>') + '</section></div>';
+      view.addEventListener('click', function (e) {
+        var c = e.target.closest('[data-cm]'); if (c) { var n = Number(c.getAttribute('data-cm')); st.month = n ? shiftMonth(st.month, n) : thisMonth(); rerender(); }
+        if (e.target.closest('[data-newtask]')) editForm('tasks').then(rerender);
+      });
     });
   }
   function goalRow(g) {
@@ -1132,7 +1184,7 @@
       });
     });
   }
-  function setCount(r, n) { var el = $('[data-count="' + r + '"]'); if (el) { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; } }
+  function setCount(r, n) { var el = $('[data-count="' + r + '"]'); if (el) { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; var g = el.closest('.nav-group'); if (g) { var gc = $('[data-gcount]', g); gc.textContent = el.textContent; gc.hidden = !n; } } }
 
   /* ---- speak (or type) goals and tasks: parsed on this device, confirmed before anything is saved ---- */
   var VOICE = { rec: null, on: false };
@@ -1243,8 +1295,9 @@
     reviews: function (r) { var x = null; try { x = JSON.parse(r.Snapshot || 'null'); } catch (e) { /* none */ } return { main: x ? '<section class="card"><div class="card-header"><h2 class="card-title">Figures at the time</h2></div>' + reviewFigures(x) + '</section>' : '', actions: '<a class="btn btn--ghost btn--sm" href="#/review?type=' + encodeURIComponent(r.Type) + '&period=' + encodeURIComponent(r.Period) + '">Open with the figures</a>' }; },
   };
   function tasksPage() {
-    var late = q('late'); S.query = null; if (late) try { history.replaceState(null, '', '#/tasks'); } catch (e) { /* old browser */ }
-    return listPage('tasks', { intro: 'Every step toward your goals. Repeating tasks come back on their own when you finish them. Switch to the board to drag, or the calendar to see the month.', prefilter: late ? function (r) { return r.Overdue; } : function (r) { return S.listState.showDone || r.Status !== 'Done'; },
+    var late = q('late'), due = q('due'); S.query = null; if (late || due) try { history.replaceState(null, '', '#/tasks'); } catch (e) { /* old browser */ }
+    var lim = due === 'today' ? dayPlus(1) : due === 'week' ? dayPlus(7) : due === 'month' ? (function () { var n = new Date(); return ymd(new Date(n.getFullYear(), n.getMonth() + 1, 1)); })() : '';
+    return listPage('tasks', { intro: 'Every step toward your goals. Repeating tasks come back on their own when you finish them. Switch to the board to drag, or the calendar to see the month.', prefilter: late ? function (r) { return r.Overdue; } : lim ? function (r) { return r.Status !== 'Done' && r.Due && r.Due < lim; } : function (r) { return S.listState.showDone || r.Status !== 'Done'; },
       buttons: '<label class="choice-inline"><input type="checkbox" data-showdone' + (S.listState.showDone ? ' checked' : '') + '> Show done</label>',
       after: function () { var sd = $('[data-showdone]'); if (sd) sd.addEventListener('change', function () { S.listState.showDone = sd.checked; rerender(); }); } });
   }
@@ -1483,7 +1536,8 @@
 
   /* ---------------- guided tour, built from what this person can open ---------------- */
   var TOUR_TEXT = {
-    dashboard: 'Your starting point: this month\'s money, your money date, goals against where you should be, and what needs you.',
+    dashboard: 'Five questions answered at a glance: where you stand, whether you are on budget, what needs you, how your goals are going and what to do next.',
+    calendar: 'Your Google Calendar together with tasks, goal deadlines, the money date and the payments Life Ledger expects.',
     month: 'The month in one page: every category\'s budget against what really happened, the 50/30/20 split and where the money went.',
     reports: 'Twelve months of charts: money in and out, savings rate, net worth, spending by group, payees, goals and tasks. Any report can become a table or a CSV.',
     import: 'Once a month: download each account\'s statement as CSV or OFX, drop them in your Drive folder, and import them all with one button. Duplicates are skipped.',
@@ -1716,7 +1770,7 @@
     import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
     accounts: ['accounts', 'money.view'], categories: ['categories', 'money.view'], rules: ['rules', 'money.view'], imports: ['imports', 'money.view'],
     plan: [planPage, 'goals.view'], goals: [goalsPage, 'goals.view'], tasks: [tasksPage, 'goals.view'], reviews: [reviewsPage, 'goals.view'], review: [reviewPage, 'goals.view'],
-    team: [teamPage, 'users.view'], activity: [activityPage, 'audit.view'], settings: [settingsPage, 'settings.view'], account: [accountPage, null],
+    team: [teamPage, 'users.view'], calendar: [calendarPage, 'dashboard.view'], activity: [activityPage, 'audit.view'], settings: [settingsPage, 'settings.view'], account: [accountPage, null],
   };
   var INTRO = {
     accounts: 'Every account you want to track: cheque, cards, loans, savings, investments and stokvel. Owed amounts are minus amounts.',
@@ -1761,7 +1815,7 @@
   signedIn.then(function () {
     return api('boot').then(function (b) { S.bootDash = b.dashboard; S.backendVersion = b.version || '1.0.0'; return [b.me, b.settings]; }, function () { S.backendVersion = 'old'; return Promise.all([api('me'), api('settings')]); });
   }).then(function (res) {
-    S.me = res[0]; S.settings = res[1]; S.lists = res[1].lists;
+    S.me = res[0]; S.settings = res[1]; S.lists = res[1].lists; if (S.bootDash) setTimeout(function () { sideMonth(S.bootDash ? S.bootDash.thisMonth : null); }, 0);
     (S.me.staff || []).forEach(function (u) { S.names[u.email] = u.name; });
     if (!S.me.isStaff) { view.innerHTML = '<div class="empty"><p>This account has no access to Life Ledger.</p></div>'; return; }
     $('#ops-name').textContent = S.me.name || S.me.email; $('#ops-role').textContent = 'Owner';

@@ -44,7 +44,7 @@ var gas = createGas({{
 }});
 var G = gas.globals;
 var SpreadsheetApp = G.SpreadsheetApp, PropertiesService = G.PropertiesService, CacheService = G.CacheService, LockService = G.LockService,
-    Session = G.Session, MailApp = G.MailApp, Utilities = G.Utilities, UrlFetchApp = G.UrlFetchApp, ScriptApp = G.ScriptApp, ContentService = G.ContentService, DriveApp = G.DriveApp, Logger = G.Logger;
+    Session = G.Session, MailApp = G.MailApp, Utilities = G.Utilities, UrlFetchApp = G.UrlFetchApp, ScriptApp = G.ScriptApp, ContentService = G.ContentService, DriveApp = G.DriveApp, CalendarApp = G.CalendarApp, Logger = G.Logger;
 {code}
 function demoInit_() {{
   if (gas.props.get('DEMO_READY') === '1') return;

@@ -30,6 +30,17 @@
 - Tests: API 113 passed; parser 13 passed (`node backend/dev/test-parse.js`); browser: mapping a payee and
   adding 2 goals + 3 tasks by text checked in Chrome (demo). Microphone itself not tested here (needs a real device).
 
+## 17 Dec 2026 (afternoon)
+- Dashboard redesigned around five questions (from the user's mock-up): where do I stand (assets, liabilities, net
+  worth), am I on budget (per group), what needs attention, goal progress, what next (today / week / month); KPI row,
+  month picker, "Your next actions" checklist, upcoming dates, quick actions.
+- Menu: Dashboard, Finances (opens/closes), Goals and plan (opens/closes), Tasks, Calendar, Settings; state remembered;
+  "This month" card in the sidebar (reconciled or not, days to month-end).
+- Google Calendar: Calendar page (month grid + coming up) merges Google Calendar events (default calendar, read only),
+  tasks, goal deadlines, money date, expected debit orders and income; a task can be put in Google Calendar
+  (repeating tasks repeat there). Setting show_google_calendar.
+- Tests: API 117 passed, parser 13 passed. Not tested against the real Google Calendar (needs the live backend).
+
 ## Tests (16 Dec 2026)
 - API: 105 passed, 0 failed (`node backend/dev/test-api.js` against the mock server).
 - Browser (demo, Chrome): dashboard, month, transactions, import, reconcile, budget, insights, goals, goal page,

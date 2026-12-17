@@ -304,6 +304,12 @@ function loadDemo_() {
   [[g5, 40, 4], [g5, 20, 5], [g5, 5, 6], [g6, 12, 1], [g7, 60, 1]].forEach(c => seedRow_('checkIns', { GoalID: c[0], Date: ago(c[1]), Value: c[2], Note: 'Sample check-in', Demo: 'yes' }));
   const lm = monthShift_(period_(today), -2);
   seedRow_('reviews', { Type: 'Monthly', Period: "'" + lm, Score: 7, Wins: 'Sample: kept to the grocery budget; finished module 1.', Lessons: 'Sample: dining out crept up when work got busy.', Focus: 'Sample: cook on Sundays; move savings on payday; book the 10 km race.', MoneyNotes: 'Sample: R600 over on dining out.', Gratitude: 'Sample: family, health, a steady job.', Status: 'Done', Snapshot: JSON.stringify(reviewData_('Monthly', lm, null)), Demo: 'yes' });
+  // sample Google Calendar events, only in the in-browser demo (never written to a real calendar)
+  if (typeof BROWSER_DEMO_ !== 'undefined') {
+    const cal = CalendarApp.getDefaultCalendar(), at = (n, h, m) => { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, h, m || 0); return d; };
+    [[1, 9, 'Sample: dentist check-up'], [3, 18, 'Sample: small group meeting'], [6, 10, 'Sample: lunch with a client'], [9, 14, 'Sample: course webinar'], [12, 8, 'Sample: car service'], [20, 19, 'Sample: family dinner']]
+      .forEach(e => cal.createEvent(e[2], at(e[0], e[1]), at(e[0], e[1] + 1)));
+  }
   log_('system', 'demo_loaded', 'Sample data', files.length + ' sample statements');
   return 'Sample data loaded: 4 sample accounts, ' + files.length + ' statements, 7 goals with tasks. Every row is marked Demo = yes.';
 }
