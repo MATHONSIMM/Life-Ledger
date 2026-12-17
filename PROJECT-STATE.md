@@ -3,6 +3,7 @@
 **Owner:** personal app · **Built by:** M-Tech Business Solutions
 **Backend version:** 1.0.0 (`APP.version` in Core.gs; the app expects `NEED = '1.0.0'`)
 **PC folder:** `C:\M-Tech Business Solutions Projects\PERSONAL FINANCE HUB` (suggested rename: `LIFE LEDGER`)
+**Backend (live):** Google Sheet "Life Ledger" in Drive folder "My budget"; Apps Script web app connected 17 Dec 2026
 **GitHub repo / Pages URL:** https://github.com/MATHONSIMM/Life-Ledger · https://mathonsimm.github.io/Life-Ledger/ (repo to be created)
 
 ## Done (16 Dec 2026, v1.0.0)
