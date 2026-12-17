@@ -577,7 +577,7 @@ function revokeSessions_(email) {
 const APP = {
   name: 'Life Ledger',
   short: 'Life Ledger',
-  version: '1.0.0',
+  version: '1.1.0',
   sessionDays: 7,
   privilegedSessionHours: 12,
   codeMinutes: 15,
@@ -1550,6 +1550,7 @@ function afterSave_(name, id, c, existing, user) {
   if (name === 'tasks' && c.Status === 'Done' && (!existing || existing.Status !== 'Done')) repeatTask_(id, user);
   if (name === 'checkIns') { const g = findRow_(entity_('goals'), c.GoalID); if (g && g.Measure === 'Number I track') writeCell_(entity_('goals'), g.GoalID, 'Current', c.Value); }
   if (name === 'rules' || name === 'categories') { CAT_MAP_ = null; }
+  if (name === 'accounts' && (!existing || existing.Name !== c.Name || existing.FolderName !== c.FolderName) && typeof accountFolder_ === 'function') accountFolder_(findRow_(entity_('accounts'), id) || c);
 }
 
 function deleteRecord_(b) {
@@ -2188,7 +2189,7 @@ function importStatement_(b) {
   if (acc.Status === 'Closed') throw userError_('This account is closed. Open it again to import.');
   const text = statementText_(b), name = String(b.fileName || 'statement.csv').slice(0, 120);
   const res = importText_(user, acc, text, name, 'Upload', '', false);
-  if (res.added) { const fid = archiveUpload_(acc, name, text, res.to); if (fid) writeCell_(entity_('imports'), res.importId, 'FileID', fid); }
+  if (res.added) { const saved = archiveUpload_(acc, name, text, res.to, res.from); if (saved) { writeCell_(entity_('imports'), res.importId, 'FileID', saved.id); res.savedAs = saved.path; } }
   return res;
 }
 function importText_(user, acc, text, fileName, source, fileId, demo) {
@@ -3393,7 +3394,7 @@ Object.assign(ACTIONS, { importStarter: importStarter_ });
  *   Life Ledger Statements/                       (name set in Settings → statements_folder)
  *     <Account folder>/                           one per account (the account's "Folder name", else its name)
  *       statement-2027-01.csv                     drop new statements here each month
- *       Imported/2027/statement-2027-01.csv       moved here after a successful import
+ *       2027/<account> - Jan 2027.csv             moved and renamed here after a successful import (uploads are saved here too)
  *     anything-else.csv                           files dropped in the top folder are matched to an account
  *                                                 by the account's folder name, name or last 4 digits in the file name
  *
@@ -3455,7 +3456,7 @@ function scanStatements_(b) {
     try {
       const res = importText_(user, x.account, x.file.getBlob().getDataAsString(), name, 'Google Drive', id, false);
       Object.assign(r, { status: 'Imported', added: res.added, duplicates: res.duplicates, uncategorised: res.uncategorised, from: res.from, to: res.to, importId: res.importId });
-      try { const acctFolder = subfolder_(root, accountFolderName_(x.account)); x.file.moveTo(subfolder_(subfolder_(acctFolder, 'Imported'), String(res.to || ymd_(new Date())).slice(0, 4))); } catch (e) { /* stays where it is; the FileID stops a second import */ }
+      try { const yf = yearFolder_(x.account, res.to); x.file.moveTo(yf); x.file.setName(freeName_(yf, statementFileName_(x.account, name, res.from, res.to))); } catch (e) { /* stays where it is; the FileID stops a second import */ }
     } catch (e) { r.status = 'Could not read: ' + (e && e.userMessage || 'unexpected error'); }
     results.push(r);
   });
@@ -3464,13 +3465,33 @@ function scanStatements_(b) {
   return { folder: root.getName(), url: root.getUrl(), results, imported: imported.length, added: imported.reduce((s, r) => s + (r.added || 0), 0), dryRun: !!b.dryRun };
 }
 
-/** Keeps a copy of an uploaded statement in the account's Imported folder (best effort). */
-function archiveUpload_(acc, fileName, text, to) {
-  try {
-    const folder = subfolder_(subfolder_(subfolder_(statementsRoot_(), accountFolderName_(acc)), 'Imported'), String(to || ymd_(new Date())).slice(0, 4));
-    return folder.createFile(String(fileName).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120), text, 'text/plain').getId();
-  } catch (e) { return ''; }
+/** "ABSA Debit Card - Dec 2026.csv", or "... - Oct to Dec 2026.csv" when the statement covers several months. */
+const MONTHS_SHORT_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function statementFileName_(acc, fileName, from, to) {
+  const ext = (String(fileName).match(STATEMENT_EXT) || ['.csv'])[0].toLowerCase();
+  const lab = d => { const m = /^(\d{4})-(\d{2})/.exec(String(d || '')); return m ? { y: m[1], m: MONTHS_SHORT_[Number(m[2]) - 1] } : null; };
+  const a = lab(from), z = lab(to) || a || lab(ymd_(new Date()));
+  const when = a && (a.y !== z.y || a.m !== z.m) ? a.m + (a.y !== z.y ? ' ' + a.y : '') + ' to ' + z.m + ' ' + z.y : z.m + ' ' + z.y;
+  return (accountFolderName_(acc) + ' - ' + when).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 110) + ext;
 }
+/** The year folder inside the account's folder: Life Ledger Statements / <account> / <year>. */
+function yearFolder_(acc, to) { return subfolder_(subfolder_(statementsRoot_(), accountFolderName_(acc)), String(to || ymd_(new Date())).slice(0, 4)); }
+function freeName_(folder, name) {
+  if (!folder.getFilesByName(name).hasNext()) return name;
+  const dot = name.lastIndexOf('.'); for (let i = 2; i < 50; i++) { const n = name.slice(0, dot) + ' (' + i + ')' + name.slice(dot); if (!folder.getFilesByName(n).hasNext()) return n; }
+  return name;
+}
+
+/** Saves an uploaded statement in the account's folder, named by account and month (best effort). */
+function archiveUpload_(acc, fileName, text, to, from) {
+  try {
+    const folder = yearFolder_(acc, to), name = freeName_(folder, statementFileName_(acc, fileName, from, to));
+    return { id: folder.createFile(name, text, 'text/plain').getId(), path: accountFolderName_(acc) + ' / ' + String(to || ymd_(new Date())).slice(0, 4) + ' / ' + name };
+  } catch (e) { return null; }
+}
+
+/** Makes the account's folder as soon as the account is added (best effort). */
+function accountFolder_(acc) { try { subfolder_(statementsRoot_(), accountFolderName_(acc)); } catch (e) { /* made later by Create the folders */ } }
 
 Object.assign(ACTIONS, {
   scanStatements: scanStatements_,

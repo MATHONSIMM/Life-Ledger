@@ -935,6 +935,35 @@
   }
 
   /* ---- import statements ---- */
+  /* ---- quick "add an account": bank + type, the name is made for you ---- */
+  var TYPE_WORD = { 'Cheque / current': 'Debit Card', 'Credit card': 'Credit Card' };
+  function addAccountModal() {
+    return new Promise(function (res) {
+      var m = modal('<h2 class="modal-title">Add an account</h2><form class="form-grid" data-qacc>' +
+        '<div class="form-group"><label for="qa-bank">Bank</label><select id="qa-bank" name="bank" class="form-control">' + L('banks').map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="form-group"><label for="qa-type">Type</label><select id="qa-type" name="type" class="form-control">' + L('accountKinds').map(function (b) { return '<option value="' + esc(b) + '">' + esc(TYPE_WORD[b] ? b + ' (' + TYPE_WORD[b].toLowerCase() + ')' : b) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="form-group"><label for="qa-name">Name</label><input id="qa-name" name="name" class="form-control" maxlength="80"><small class="text-muted">This is also the name of its folder in your Drive.</small></div>' +
+        '<div class="form-group"><label for="qa-l4">Last 4 digits <small>(optional)</small></label><input id="qa-l4" name="last4" class="form-control" inputmode="numeric" maxlength="4" pattern="\\d{4}"></div>' +
+        '<div class="modal-actions"><button type="button" class="btn btn--ghost" data-close>Cancel</button><button class="btn btn--primary">Add account</button></div></form>', 'modal--sm');
+      var f = $('[data-qacc]', m.el), touched = false;
+      var auto = function () { if (!touched) f.name.value = f.bank.value + ' ' + (TYPE_WORD[f.type.value] || f.type.value); };
+      f.bank.addEventListener('change', auto); f.type.addEventListener('change', auto); f.name.addEventListener('input', function () { touched = true; }); auto();
+      m.el.addEventListener('click', function (e) { if (e.target.hasAttribute('data-close')) res(null); });
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = f.name.value.trim(); if (!name) return;
+        var data = { Name: name, Bank: f.bank.value, Type: f.type.value }; if (f.last4.value) data.Last4 = f.last4.value;
+        f.querySelector('.btn--primary').disabled = true;
+        api('save', { entity: 'accounts', data: data }).then(function (r) { return refreshLists().then(function () { m.close(); toast(name + ' added, with its own Drive folder'); res(r.id); }); }).catch(function (x) { f.querySelector('.btn--primary').disabled = false; fail(x); });
+      });
+    });
+  }
+  function loadStarter() {
+    return pickFile('.json').then(function (f) {
+      return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result)); }; fr.readAsText(f); });
+    }).then(function (txt) { toast('Loading your starting data…'); return api('importStarter', { data: txt }); }).then(function (r) { return refreshLists().then(function () { return r; }); });
+  }
+
   function importPage() {
     setTitle('Import statements');
     return api('list', { entity: 'imports' }).then(function (d) {
@@ -942,8 +971,10 @@
       var imps = d.rows.slice(0, 30), folder = (S.settings.values.statements_folder || 'Life Ledger Statements');
       var accFor = function (name) { var n = name.toLowerCase(); var a = L('accounts').find(function (x) { return n.indexOf(x.name.toLowerCase()) !== -1; }); return a ? a.id : (q('acc') || ''); };
       view.innerHTML = '<div class="page-intro"><div><h1>Import statements</h1><p>Download each account\'s statement as <b>CSV</b> or <b>OFX</b> from your bank (PDF cannot be read). Put them in your Drive folder and import them all at once, or upload them here.</p></div></div>' +
+        (L('accounts').length ? '' : '<section class="card card--note"><div class="card-header"><div><h2 class="card-title">' + ic('wallet') + ' First, add your accounts</h2><span class="card-sub">Each statement belongs to an account, and each account gets its own folder in Drive.</span></div></div>' +
+          '<p>Load your starting-data file (it has your accounts, categories, rules and your earlier statements), or add the accounts one by one.</p><div class="btn-row"><button class="btn btn--primary btn--sm" data-ld-starter>Load my starting data</button><button class="btn btn--ghost btn--sm" data-add-acc>Add an account</button></div></section>') +
         '<div class="import-grid"><section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('folder') + ' From Google Drive</h2><span class="card-sub">' + esc(folder) + ' / <i>account name</i> / your files</span></div></div>' +
-        '<p>One folder per account is made for you next to your Sheet. Each month, save the downloads into the right account folder, then press Import. Imported files move into an <b>Imported</b> folder, and nothing is imported twice.</p>' +
+        '<p>One folder per account is made for you next to your Sheet. Each month, save the downloads into the right account folder, then press Import. After import each file is moved into a year folder and renamed, for example <b>ABSA Debit Card - Dec 2026.csv</b>. Uploads here are saved the same way. Nothing is imported twice.</p>' +
         '<div class="btn-row"><button class="btn btn--ghost btn--sm" data-scan="dry">Check the folder</button><button class="btn btn--primary btn--sm" data-scan="go">Import everything waiting</button><button class="btn btn--ghost btn--sm" data-folders>Create the folders</button></div><div data-scanres></div></section>' +
         '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('upload') + ' Upload files</h2><span class="card-sub">CSV, OFX or QFX, up to 3 MB each</span></div></div>' +
         '<label class="drop" data-drop><input type="file" accept=".csv,.ofx,.qfx,.txt,.tsv" multiple data-files hidden><span>' + ic('upload') + '<b>Choose statement files</b><small>or drop them here</small></span></label><div data-uploads></div></section></div>' +
@@ -954,14 +985,14 @@
       var drawFiles = function () {
         box.innerHTML = files.map(function (f, i) {
           var p = f.preview;
-          return '<div class="up-file' + (f.done ? ' is-done' : '') + '"><div class="up-head"><b>' + esc(f.file.name) + '</b><select class="form-control form-control--sm" data-upacc="' + i + '"' + (f.done ? ' disabled' : '') + '><option value="">Which account?</option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.acc ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+          return '<div class="up-file' + (f.done ? ' is-done' : '') + '"><div class="up-head"><span class="up-name">' + ic('receipt') + ' <b>' + esc(f.file.name) + '</b></span><label class="up-acc"><span>Account</span><select class="form-control form-control--sm" data-upacc="' + i + '"' + (f.done ? ' disabled' : '') + '><option value="">Choose…</option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.acc ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '<option value="__new">+ Add a new account…</option></select></label></div>' +
             (f.error ? '<p class="alert alert--error">' + esc(f.error) + '</p>' : '') +
             (f.done ? '<p class="up-ok">' + ic('check') + ' ' + f.done.added + ' added, ' + f.done.duplicates + ' already there' + (f.done.uncategorised ? ', <a href="#/map">' + f.done.uncategorised + ' to map</a>' : '') + '.</p>' :
               p ? '<p class="up-sum">' + esc(p.format) + ' · ' + date(p.from) + ' to ' + date(p.to) + ' · <b>' + p.fresh + ' new</b>' + (p.duplicates ? ', ' + p.duplicates + ' already imported' : '') + (p.closed ? ', ' + p.closed + ' in closed months (skipped)' : '') + ' · in ' + money(p.moneyIn) + ', out ' + money(p.moneyOut) + (p.closing !== '' ? ' · closing balance ' + money(p.closing) : '') + '</p>' +
                 (p.warnings && p.warnings.length ? '<p class="text-muted">' + esc(p.warnings.join(' ')) + '</p>' : '') +
                 '<details><summary>Show the lines (' + p.total + ')</summary><div class="table-scroll"><table class="data-table data-table--sm"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>' +
                 p.rows.map(function (r) { return '<tr class="' + (r.duplicate || r.closed ? 'is-dup' : '') + '"><td class="nowrap">' + date(r.date) + '</td><td>' + esc(r.desc) + (r.duplicate ? ' <small>already there</small>' : '') + '</td><td>' + (r.category ? esc(r.category) : '<span class="late">to sort</span>') + '</td><td class="num">' + amt(r.amount) + '</td><td class="num">' + (r.balance === '' ? '' : money(r.balance)) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' +
-                '<div class="btn-row"><button class="btn btn--primary btn--sm" data-upgo="' + i + '"' + (p.fresh ? '' : ' disabled') + '>Import ' + p.fresh + ' transaction' + (p.fresh === 1 ? '' : 's') + '</button></div>' : f.acc ? '<p class="text-muted">Reading…</p>' : '<p class="text-muted">Choose the account this statement belongs to.</p>') + '</div>';
+                '<div class="btn-row"><button class="btn btn--primary btn--sm" data-upgo="' + i + '"' + (p.fresh ? '' : ' disabled') + '>Import ' + p.fresh + ' transaction' + (p.fresh === 1 ? '' : 's') + '</button></div>' : f.acc ? '<p class="text-muted">Reading…</p>' : '') + (f.done && f.done.savedAs ? '<p class="text-muted">Saved in Drive as ' + esc(f.done.savedAs) + '</p>' : '') + '</div>';
         }).join('') + (files.filter(function (f) { return f.preview && !f.done && f.preview.fresh; }).length > 1 ? '<div class="btn-row"><button class="btn btn--primary" data-upall>Import all</button></div>' : '');
       };
       var preview = function (f) {
@@ -987,8 +1018,12 @@
       ['dragover', 'dragenter'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
       ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
       drop.addEventListener('drop', function (e) { add(e.dataTransfer.files); });
-      view.addEventListener('change', function (e) { var s = e.target.closest('[data-upacc]'); if (s) { var f = files[s.getAttribute('data-upacc')]; f.acc = s.value; preview(f); } });
+      view.addEventListener('change', function (e) { var s = e.target.closest('[data-upacc]'); if (!s) return; var f = files[s.getAttribute('data-upacc')];
+        if (s.value === '__new') { s.value = f.acc || ''; addAccountModal().then(function (id) { if (id) { f.acc = id; preview(f); } }); return; }
+        f.acc = s.value; preview(f); });
       view.addEventListener('click', function (e) {
+        if (e.target.closest('[data-add-acc]')) addAccountModal().then(function (id) { if (id) rerender(); });
+        if (e.target.closest('[data-ld-starter]')) loadStarter().then(function (r) { toast('Added ' + r.accounts + ' accounts, ' + r.rules + ' rules' + (r.statements ? ', ' + r.transactions + ' transactions' : '')); rerender(); }).catch(fail);
         var g = e.target.closest('[data-upgo]'); if (g) { g.disabled = true; doImport(Number(g.getAttribute('data-upgo'))); }
         if (e.target.closest('[data-upall]')) files.reduce(function (p, f, i) { return p.then(function () { return f.preview && f.preview.fresh ? doImport(i) : null; }); }, Promise.resolve());
         var u = e.target.closest('[data-undo]'); if (u) confirmBox('Undo import ' + u.getAttribute('data-undo') + '? Its transactions are removed.', 'Undo import').then(function (y) { if (y) api('undoImport', { id: u.getAttribute('data-undo') }).then(function (r) { toast(r.removed + ' transactions removed'); rerender(); }).catch(fail); });

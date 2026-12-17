@@ -63,6 +63,7 @@ async function firstSignIn(email, temp, pw) {
   ok((await must('list', { token: T, entity: 'transactions', all: 1 })).rows.length === 0, 'preview saves nothing');
   const im1 = await must('importStatement', { token: T, accountId: chq, fileName: 'absa.csv', content: absa });
   ok(im1.added === 7 && im1.duplicates === 0, 'import adds 7');
+  ok(/^Test Cheque \/ \d{4} \/ Test Cheque - [A-Z][a-z]{2}( \d{4})?( to [A-Z][a-z]{2})? \d{4}\.csv$/.test(im1.savedAs || ''), 'upload saved in Drive as <account>/<year>/<account> - <month>.csv: ' + im1.savedAs);
   const im1b = await must('importStatement', { token: T, accountId: chq, fileName: 'absa-again.csv', content: absa });
   ok(im1b.added === 0 && im1b.duplicates === 7, 'importing the same statement again adds nothing (duplicates)');
   const cc = 'Date,Description,Debit,Credit,Balance\n' + [['04/' + pmM + '/' + pmY, 'WOOLWORTHS FOOD SANDTON', '420.00', '', '-2420.00'], ['05/' + pmM + '/' + pmY, '"PAYMENT RECEIVED, THANK YOU"', '', '800.00', '-1620.00'], ['09/' + pmM + '/' + pmY, 'NETFLIX.COM', '199.00', '', '-1819.00'], ['20/' + pmM + '/' + pmY, 'INTEREST CHARGED', '35.50', '', '-1854.50']].map(r => r.join(',')).join('\n');

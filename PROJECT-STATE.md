@@ -54,3 +54,7 @@
 - Create the Google Sheet + Apps Script, paste `LifeLedger-Backend.gs`, run setup, deploy, set `Site:ApiUrl`.
 - Load `_private/life-ledger-starting-data.json` on Settings; then add 2027 goals.
 - Later: PDF statement reading, payday-based budget months, investment holdings (Satrix/EasyEquities).
+
+## 17 Dec (night)
+- Import: add-an-account (bank + type, auto name) from the Import page and from the file row; "Load my starting data" card when there are no accounts.
+- Drive: each account gets its folder when added; uploads and Drive imports saved as <account>/<year>/<account> - <Mon YYYY>.csv. Backend 1.1.0.

@@ -282,6 +282,7 @@ function afterSave_(name, id, c, existing, user) {
   if (name === 'tasks' && c.Status === 'Done' && (!existing || existing.Status !== 'Done')) repeatTask_(id, user);
   if (name === 'checkIns') { const g = findRow_(entity_('goals'), c.GoalID); if (g && g.Measure === 'Number I track') writeCell_(entity_('goals'), g.GoalID, 'Current', c.Value); }
   if (name === 'rules' || name === 'categories') { CAT_MAP_ = null; }
+  if (name === 'accounts' && (!existing || existing.Name !== c.Name || existing.FolderName !== c.FolderName) && typeof accountFolder_ === 'function') accountFolder_(findRow_(entity_('accounts'), id) || c);
 }
 
 function deleteRecord_(b) {

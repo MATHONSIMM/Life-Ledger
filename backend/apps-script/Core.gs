@@ -19,7 +19,7 @@
 const APP = {
   name: 'Life Ledger',
   short: 'Life Ledger',
-  version: '1.0.0',
+  version: '1.1.0',
   sessionDays: 7,
   privilegedSessionHours: 12,
   codeMinutes: 15,

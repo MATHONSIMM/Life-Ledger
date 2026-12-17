@@ -261,7 +261,7 @@ function importStatement_(b) {
   if (acc.Status === 'Closed') throw userError_('This account is closed. Open it again to import.');
   const text = statementText_(b), name = String(b.fileName || 'statement.csv').slice(0, 120);
   const res = importText_(user, acc, text, name, 'Upload', '', false);
-  if (res.added) { const fid = archiveUpload_(acc, name, text, res.to); if (fid) writeCell_(entity_('imports'), res.importId, 'FileID', fid); }
+  if (res.added) { const saved = archiveUpload_(acc, name, text, res.to, res.from); if (saved) { writeCell_(entity_('imports'), res.importId, 'FileID', saved.id); res.savedAs = saved.path; } }
   return res;
 }
 function importText_(user, acc, text, fileName, source, fileId, demo) {
