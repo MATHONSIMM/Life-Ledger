@@ -1,4 +1,4 @@
-/* Life Ledger backend (by M-Tech Business Solutions), built 2026-12-17 from Vendor.gs, Security.gs, Core.gs, Engine.gs, Statements.gs, Money.gs, Life.gs, Alerts.gs, Seed.gs, Files.gs.
+/* Life Ledger backend (by M-Tech Business Solutions), built 2026-12-18 from Vendor.gs, Security.gs, Core.gs, Engine.gs, Statements.gs, Money.gs, Life.gs, Alerts.gs, Seed.gs, Files.gs.
    Paste this whole file into Code.gs in the Apps Script editor (replace everything), save, run setup,
    then Deploy > Manage deployments > Edit > New version. Steps: backend/SETUP.md. */
 
