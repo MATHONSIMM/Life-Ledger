@@ -22,4 +22,17 @@ ok(r[0].kind === 'number' && r[0].target === 12 && r[0].due === '2027-12-31' && 
 ok(r[1].type === 'goal' && r[1].area === 'Learning' && r[1].due === '2027-06-30', 'pass the CFA exam by June');
 ok(P.amountIn(' save 30k ') === 30000 && P.amountIn(' r2.5k ') === 2500 && P.amountIn(' thirty thousand rand '.replace(/thirty thousand/, P.wordsToNumbers('thirty thousand'))) === 30000, 'amounts: 30k, R2.5k, thirty thousand rand');
 ok(P.parse('get three paying clients for M-Tech by March', ctx)[0].area === 'Business (M-Tech)', 'business area');
+
+console.log('Speech the way people talk');
+r = P.parse('Hi, um, I think I want you to remind me to to pay the rent on Friday because the landlord asked for it early. He said he is travelling next week.', ctx);
+console.log(JSON.stringify(r));
+ok(r.length === 1 && r[0].type === 'task' && r[0].title === 'Pay the rent', 'greeting, um, "I think", "I want you to" and the stutter are dropped; subject is short: ' + (r[0] && r[0].title));
+ok(r[0] && /landlord asked for it early/.test(r[0].description || '') && /travelling/.test(r[0].description || ''), 'the explanation goes into the description, including the follow-on sentence');
+ok(r[0] && /^The landlord asked/.test(r[0].why || ''), 'the reason is picked up: ' + (r[0] && r[0].why));
+r = P.parse('hello claude, okay so basically my goal is to save R5 000 for my mom\'s birthday present by March, you know, so that I can buy her something nice', ctx);
+ok(r.length === 1 && r[0].type === 'goal' && r[0].title === "Save R5 000 for my mom's birthday present" && r[0].target === 5000 && r[0].due === '2027-03-31', 'goal subject without the filler: ' + (r[0] && r[0].title));
+ok(r[0] && /buy her something nice/i.test(r[0].why || ''), 'goal why from "so that…"');
+r = P.parse('I I want I want to finish the the dissertation chapter two draft and send it to my supervisor and the external examiner before the end of January', ctx);
+ok(r[0] && r[0].title.split(' ').length <= 8 && /^Finish the dissertation chapter 2 draft/.test(r[0].title) && !!r[0].description, 'repeated words removed, long clause gets a short subject and a description: ' + (r[0] && r[0].title));
+ok(P.tidy('can you please, um, remind me to call home').indexOf('um') === -1 && P.tidy('i would like to read') === 'i would like to read', 'tidy keeps "would like to" (only "like" as filler goes)');
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

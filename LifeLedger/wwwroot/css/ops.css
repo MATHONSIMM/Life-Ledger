@@ -1122,10 +1122,24 @@ td.neg,th.neg{color:var(--danger,#b91c1c)} td.pos,th.pos{color:var(--success,#15
   .ex-table tr{display:grid;grid-template-columns:1fr auto;gap:.35rem .75rem;padding:.75rem .25rem;border-bottom:1px solid var(--border,#e2e8f0)}
   .ex-table td{display:block;border:0;padding:0;text-align:left}
   .ex-table td:nth-child(1){grid-column:1/-1}
-  .ex-table td:nth-child(2){display:none}
-  .ex-table td:nth-child(3) .num-input{margin-left:0;max-width:9rem}
-  .ex-table td:nth-child(4){text-align:right}
+  .ex-table td:nth-child(3){text-align:right}
+  .ex-table td:nth-child(3) .num-input{margin-left:auto;max-width:9rem}
   .ex-table td:nth-child(4)::before{content:"Paid ";color:var(--text-muted,#64748b);font-size:.75rem}
-  .ex-table td:nth-child(5){align-self:center}
-  .ex-table td:nth-child(6){text-align:right}
+  .ex-table td:nth-child(5){text-align:right;align-self:center}
+  .ex-table td:nth-child(6){grid-column:1/-1;text-align:right}
 }
+.sugg-subject{font-weight:600}
+.sugg-desc{margin-top:.35rem;font-size:.85rem;resize:vertical;min-height:2.6rem}
+
+.ex-date{max-width:10rem}
+.ex-act{white-space:nowrap}
+.ex-act .btn+.btn{margin-left:.35rem}
+/* keep wide cards inside the screen on phones */
+.dash-grid>*,.rec-grid>*,.import-grid>*{min-width:0}
+@media (max-width:520px){.rec-grid,.dash-grid{grid-template-columns:minmax(0,1fr)}}
+.month-pick{max-width:100%;min-width:0}.month-pick select{min-width:0;max-width:100%}
+.rec-card .table-scroll,.rec-card table{max-width:100%}
+.sugg-list{list-style:none;margin:0;padding:0}
+.sugg-list li{display:grid;grid-template-columns:1fr auto auto;gap:.75rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line,#e2e8f0)}
+.sugg-list li:last-child{border-bottom:0}
+.sugg-list small{display:block;color:var(--text-3,#64748b);font-size:.75rem}

@@ -839,7 +839,7 @@
         '<div class="form-group"><label for="ex-amt">Amount</label><input id="ex-amt" name="amount" class="form-control" type="number" step="0.01" min="0" inputmode="decimal" required value="' + esc(x.id ? x.usual : '') + '"></div>' +
         '<div class="form-group"><label for="ex-cat">Category</label><select id="ex-cat" name="cat" class="form-control" required><option value="">Choose…</option>' + cats.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === x.categoryId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="form-group"><label for="ex-rep">How often</label><select id="ex-rep" name="rep" class="form-control"><option value="Every month">Every month</option><option value="One month only"' + (x.repeat === 'One month only' ? ' selected' : '') + '>Only in ' + esc(monthLabel(month)) + '</option></select></div>' +
-        '<div class="form-group"><label for="ex-day">Day it goes off <small>(optional)</small></label><input id="ex-day" name="day" class="form-control" type="number" min="1" max="31" inputmode="numeric" value="' + esc(x.day || '') + '"></div>' +
+        '<div class="form-group"><label for="ex-day">Pay date <small>(optional)</small></label><input id="ex-day" name="day" class="form-control" type="date" min="' + month + '-01" max="' + month + '-' + String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()) + '" value="' + esc(x.payDate || '') + '"><small class="text-muted">Every month it is planned on the same day.</small></div>' +
         '<div class="form-group"><label for="ex-acc">Paid from <small>(optional)</small></label><select id="ex-acc" name="acc" class="form-control"><option value=""></option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === x.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="form-group span-2"><label for="ex-match">Words on your statement <small>(optional)</small></label><input id="ex-match" name="match" class="form-control" maxlength="60" placeholder="For example the landlord\'s name" value="' + esc(x.match || '') + '"><small class="text-muted">Use this when one category has several expenses, so each payment is matched to the right one.</small></div>' +
         '<div class="modal-actions">' + (x.id ? '<button type="button" class="btn btn--ghost btn--danger" data-exdel>Remove</button>' : '') + '<button type="button" class="btn btn--ghost" data-close>Cancel</button><button class="btn btn--primary">' + (x.id ? 'Save' : 'Add expense') + '</button></div></form>', 'modal--sm');
@@ -850,7 +850,7 @@
       });
       f.addEventListener('submit', function (e) {
         e.preventDefault();
-        var d = { Name: f.name.value.trim(), Amount: f.amount.value, CategoryID: f.cat.value, Repeat: f.rep.value, Day: f.day.value, AccountID: f.acc.value, Match: f.match.value.trim() };
+        var d = { Name: f.name.value.trim(), Amount: f.amount.value, CategoryID: f.cat.value, Repeat: f.rep.value, Day: f.day.value ? Number(f.day.value.slice(8, 10)) : '', AccountID: f.acc.value, Match: f.match.value.trim() };
         if (!x.id || d.Repeat === 'One month only') d.Month = month;
         if (x.id) d.id = x.id;
         f.querySelector('.btn--primary').disabled = true;
@@ -858,6 +858,7 @@
       });
     });
   }
+  function lastDay(m) { return m + '-' + String(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()); }
   function expensesPage() {
     setTitle('Monthly expenses');
     var month = q('m') || thisMonth();
@@ -865,19 +866,22 @@
       var t = d.totals, canEdit = d.canEdit, months = [shiftMonth(thisMonth(), 2), shiftMonth(thisMonth(), 1), thisMonth(), shiftMonth(thisMonth(), -1), shiftMonth(thisMonth(), -2), shiftMonth(thisMonth(), -3)];
       var left = t.budgetIn - t.budgetOut;
       var diffCell = function (v) { return '<td class="num ' + (v < -0.5 ? 'neg' : v > 0.5 ? 'pos' : '') + '">' + (Math.abs(v) < 0.5 ? '–' : (v > 0 ? '+' : '') + money(v)) + '</td>'; };
-      view.innerHTML = '<div class="page-intro"><div><h1>Monthly expenses</h1><p>Type in what you expect to pay each month. These amounts are your budget, not the average of past months. Change an amount for just this month in the <b>' + esc(d.label) + '</b> column.</p></div><div class="toolbar-right">' + monthPicker(months, d.month, 'data-emonth') + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div></div>' +
+      view.innerHTML = '<div class="page-intro"><div><h1>Monthly expenses</h1><p>Type in what you expect to pay each month. These amounts are your budget, not the average of past months. Change the date or amount right in the list: it changes only ' + esc(d.label) + '. Tap <b>Paid</b> when you have paid, if the statement is not in yet.</p></div><div class="toolbar-right">' + monthPicker(months, d.month, 'data-emonth') + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div></div>' +
         '<div class="sum-strip">' + [['Planned this month', t.planned, 'out'], ['Paid so far', t.paid, 'save'], ['Still to pay', Math.max(0, t.planned - t.paid), 'debt'], ['Income planned', t.budgetIn, 'in'], ['Left after the plan', left, left < 0 ? 'neg' : 'left']]
           .map(function (x) { return '<div class="sum sum--' + x[2] + '"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('') + '</div>' +
         '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('list') + ' Your expenses for ' + esc(d.label) + '</h2><span class="card-sub">' + d.items.length + ' expense' + (d.items.length === 1 ? '' : 's') + ' · paid is read from your imported statements</span></div></div>' +
-        (d.items.length ? '<div class="table-scroll"><table class="data-table ex-table"><thead><tr><th>Expense</th><th class="num">Usual</th><th class="num">' + esc(d.label) + '</th><th class="num">Paid</th><th>Status</th><th></th></tr></thead><tbody>' +
+        (d.items.length ? '<div class="table-scroll"><table class="data-table ex-table"><thead><tr><th>Expense</th><th>Pay date</th><th class="num">Amount</th><th class="num">Paid</th><th>Status</th><th></th></tr></thead><tbody>' +
           d.items.map(function (i) {
-            return '<tr><td><b>' + esc(i.name) + '</b><small>' + esc(i.category) + (i.day ? ' · day ' + i.day : '') + (i.accountId ? ' · ' + esc(nm(i.accountId) || '') : '') + (i.repeat === 'One month only' ? ' · once-off' : '') + '</small></td>' +
-              '<td class="num text-muted">' + (i.repeat === 'One month only' ? '' : money(i.usual)) + '</td>' +
-              '<td class="num"><input class="form-control form-control--sm num-input" type="number" step="0.01" min="0" inputmode="decimal" data-exm="' + esc(i.id) + '" value="' + esc(i.amount) + '" aria-label="' + esc(i.name) + ' in ' + esc(d.label) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.changed ? '<small class="ex-changed">this month only · <button type="button" class="link-btn" data-exreset="' + esc(i.id) + '">back to usual</button></small>' : '') + '</td>' +
-              '<td class="num">' + (i.paid === null ? '<span class="text-muted">–</span>' : money(i.paid)) + (i.paidOn ? '<small>' + date(i.paidOn) + '</small>' : '') + '</td><td>' + badge(i.status) + '</td>' +
-              '<td>' + (canEdit ? '<button class="btn btn--ghost btn--sm" data-exedit="' + esc(i.id) + '">Edit</button>' : '') + '</td></tr>';
+            var paidOk = i.status === 'Paid' || i.status === 'Over';
+            return '<tr><td><b>' + esc(i.name) + '</b><small>' + esc(i.category) + (i.accountId ? ' · ' + esc(nm(i.accountId) || '') : '') + (i.repeat === 'One month only' ? ' · once-off' : '') + '</small></td>' +
+              '<td><input class="form-control form-control--sm ex-date" type="date" min="' + esc(d.month) + '-01" max="' + esc(lastDay(d.month)) + '" data-exd="' + esc(i.id) + '" value="' + esc(i.payDate) + '" aria-label="Pay date for ' + esc(i.name) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.dayChanged ? '<small class="ex-changed">usually day ' + esc(i.usualDay) + '</small>' : '') + '</td>' +
+              '<td class="num"><input class="form-control form-control--sm num-input" type="number" step="0.01" min="0" inputmode="decimal" data-exm="' + esc(i.id) + '" value="' + esc(i.amount) + '" aria-label="' + esc(i.name) + ' in ' + esc(d.label) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.changed ? '<small class="ex-changed">usually ' + money(i.usual) + ' · <button type="button" class="link-btn" data-exreset="' + esc(i.id) + '">reset</button></small>' : '') + '</td>' +
+              '<td class="num">' + (i.paid === null ? '<span class="text-muted">–</span>' : money(i.paid)) + (i.paidOn ? '<small>' + date(i.paidOn) + (i.marked ? ' · marked' : '') + '</small>' : '') + '</td><td>' + badge(i.status) + '</td>' +
+              '<td class="ex-act">' + (canEdit ? (i.marked ? '<button class="btn btn--ghost btn--sm" data-exunpaid="' + esc(i.id) + '" title="Undo marked as paid">Undo paid</button>' : paidOk ? '' : '<button class="btn btn--ghost btn--sm" data-expaid="' + esc(i.id) + '" title="Mark as paid today, before the statement is in">' + ic('check', 'ic-xs') + ' Paid</button>') + '<button class="btn btn--ghost btn--sm" data-exedit="' + esc(i.id) + '">Edit</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' :
           '<div class="empty">' + ic('list') + '<p>No expenses yet. Add your rent, phone, insurance, school fees and anything else you pay each month.</p>' + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div>') + '</section>' +
+        (canEdit && d.suggestions && d.suggestions.length ? '<section class="card card--note"><div class="card-header"><div><h2 class="card-title">' + ic('repeat') + ' Regular payments we found</h2><span class="card-sub">These went off every month at about the same amount. Add them in one tap.</span></div>' + (d.suggestions.length > 1 ? '<button class="btn btn--primary btn--sm" data-sugall>Add all ' + d.suggestions.length + '</button>' : '') + '</div><ul class="sugg-list">' +
+          d.suggestions.map(function (g, n) { return '<li data-sug="' + n + '"><span><b>' + esc(g.name) + '</b><small>' + esc(g.category) + (g.day ? ' · around day ' + g.day : '') + '</small></span><span class="num">' + money(g.amount) + '</span><button class="btn btn--ghost btn--sm" data-sugadd="' + n + '">Add</button></li>'; }).join('') + '</ul></section>' : '') +
         '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('scale') + ' Planned against actual, ' + esc(d.label) + '</h2><span class="card-sub">Planned comes from your expenses (or the Budget page); the average is the last 3 months you have data for</span></div><a class="card-sub" href="#/month?m=' + esc(d.month) + '">Open the month</a></div>' +
         (d.lines.length ? '<div class="table-scroll"><table class="data-table"><thead><tr><th>Category</th><th class="num">Planned</th><th class="num">Actual</th><th class="num">Difference</th><th class="num">3-month average</th></tr></thead><tbody>' +
           d.lines.map(function (l, n) { var prev = n ? d.lines[n - 1] : null;
@@ -888,6 +892,8 @@
       var byId = {}; d.items.forEach(function (i) { byId[i.id] = i; });
       var em = $('[data-emonth]'); if (em) em.addEventListener('change', function () { go('#/expenses?m=' + em.value); });
       view.addEventListener('change', function (e) {
+        var dt = e.target.closest('[data-exd]');
+        if (dt) { var it = byId[dt.getAttribute('data-exd')]; api('setExpenseMonth', { id: it.id, month: d.month, date: dt.value }).then(function () { toast(it.name + ': ' + (dt.value ? 'pay on ' + date(dt.value) : 'back to the usual day')); rerender(); }).catch(fail); return; }
         var inp = e.target.closest('[data-exm]'); if (!inp) return;
         var i = byId[inp.getAttribute('data-exm')], v = inp.value;
         if (v !== '' && Number(v) === i.amount) return;
@@ -896,6 +902,11 @@
       view.addEventListener('click', function (e) {
         if (e.target.closest('[data-exnew]')) expenseForm(null, d.month).then(function (ok) { if (ok) rerender(); });
         var ed = e.target.closest('[data-exedit]'); if (ed) expenseForm(byId[ed.getAttribute('data-exedit')], d.month).then(function (ok) { if (ok) rerender(); });
+        var addSug = function (n) { var g = d.suggestions[n]; return api('save', { entity: 'expenses', data: { Name: g.name, CategoryID: g.categoryId, Amount: g.amount, Repeat: 'Every month', Day: g.day, Match: g.keyword, Month: d.month } }); };
+        var sa = e.target.closest('[data-sugadd]'); if (sa) { sa.disabled = true; addSug(Number(sa.getAttribute('data-sugadd'))).then(function () { toast(d.suggestions[Number(sa.getAttribute('data-sugadd'))].name + ' added'); rerender(); }).catch(function (x) { sa.disabled = false; fail(x); }); }
+        if (e.target.closest('[data-sugall]')) { e.target.closest('[data-sugall]').disabled = true; d.suggestions.reduce(function (p, g, n) { return p.then(function () { return addSug(n); }); }, Promise.resolve()).then(function () { toast(d.suggestions.length + ' regular payments added'); rerender(); }).catch(fail); }
+        var pd = e.target.closest('[data-expaid]'); if (pd) { var ip = byId[pd.getAttribute('data-expaid')], on = d.month === thisMonth() ? today() : ip.payDate || lastDay(d.month); api('setExpenseMonth', { id: ip.id, month: d.month, paid: on }).then(function () { toast(ip.name + ' marked as paid on ' + date(on)); rerender(); }).catch(fail); }
+        var up = e.target.closest('[data-exunpaid]'); if (up) api('setExpenseMonth', { id: up.getAttribute('data-exunpaid'), month: d.month, paid: '' }).then(function () { toast('No longer marked as paid'); rerender(); }).catch(fail);
         var rs = e.target.closest('[data-exreset]'); if (rs) api('setExpenseMonth', { id: rs.getAttribute('data-exreset'), month: d.month, amount: '' }).then(function () { toast('Back to the usual amount'); rerender(); }).catch(fail);
       });
     });
@@ -1041,7 +1052,16 @@
     return api('list', { entity: 'imports' }).then(function (d) {
       mergeRefs(d);
       var imps = d.rows.slice(0, 30), folder = (S.settings.values.statements_folder || 'Life Ledger Statements');
-      var accFor = function (name) { var n = name.toLowerCase(); var a = L('accounts').find(function (x) { return n.indexOf(x.name.toLowerCase()) !== -1; }); return a ? a.id : (q('acc') || ''); };
+      var lastAcc = function () { try { return localStorage.getItem('ll-last-acc') || ''; } catch (e) { return ''; } };
+      var accFor = function (name) {
+        var n = name.toLowerCase().replace(/[_-]+/g, ' '), accs = L('accounts');
+        var a = accs.find(function (x) { return n.indexOf(x.name.toLowerCase()) !== -1; }); if (a) return a.id;
+        if (q('acc')) return q('acc'); if (accs.length === 1) return accs[0].id;
+        var byBank = accs.filter(function (x) { return x.bank && n.indexOf(String(x.bank).toLowerCase().split(' ')[0]) !== -1; });
+        if (byBank.length === 1) return byBank[0].id;
+        if (byBank.length > 1) { var card = /credit|card/.test(n), hit = byBank.filter(function (x) { return /credit/i.test(x.type || x.name) === card; }); if (hit.length === 1) return hit[0].id; }
+        var l = lastAcc(); return accs.some(function (x) { return x.id === l; }) ? l : '';
+      };
       view.innerHTML = '<div class="page-intro"><div><h1>Import statements</h1><p>Download each account\'s statement as <b>CSV</b> or <b>OFX</b> from your bank (PDF cannot be read). Put them in your Drive folder and import them all at once, or upload them here.</p></div></div>' +
         (L('accounts').length ? '' : '<section class="card card--note"><div class="card-header"><div><h2 class="card-title">' + ic('wallet') + ' First, add your accounts</h2><span class="card-sub">Each statement belongs to an account, and each account gets its own folder in Drive.</span></div></div>' +
           '<p>Load your starting-data file (it has your accounts, categories, rules and your earlier statements), or add the accounts one by one.</p><div class="btn-row"><button class="btn btn--primary btn--sm" data-ld-starter>Load my starting data</button><button class="btn btn--ghost btn--sm" data-add-acc>Add an account</button></div></section>') +
@@ -1092,7 +1112,7 @@
       drop.addEventListener('drop', function (e) { add(e.dataTransfer.files); });
       view.addEventListener('change', function (e) { var s = e.target.closest('[data-upacc]'); if (!s) return; var f = files[s.getAttribute('data-upacc')];
         if (s.value === '__new') { s.value = f.acc || ''; addAccountModal().then(function (id) { if (id) { f.acc = id; preview(f); } }); return; }
-        f.acc = s.value; preview(f); });
+        f.acc = s.value; try { localStorage.setItem('ll-last-acc', s.value); } catch (x) { /* private mode */ } preview(f); });
       view.addEventListener('click', function (e) {
         if (e.target.closest('[data-add-acc]')) addAccountModal().then(function (id) { if (id) rerender(); });
         if (e.target.closest('[data-ld-starter]')) loadStarter().then(function (r) { toast('Added ' + r.accounts + ' accounts, ' + r.rules + ' rules' + (r.statements ? ', ' + r.transactions + ' transactions' : '')); rerender(); }).catch(fail);
@@ -1305,7 +1325,7 @@
   }
   function openVoice(prefill) {
     var m = modal('<div class="voice"><div class="modal-head"><h2 class="modal-title">Say your goals and tasks</h2><button type="button" class="icon-btn" data-close aria-label="Close">' + ic('close') + '</button></div>' +
-      '<p class="text-muted">Speak naturally, in English. For example: <i>"I want to save R30 000 by June, remind me to move R2 000 every payday, and run 10 km by the end of the year, gym every Monday."</i></p>' +
+      '<p class="text-muted">Speak naturally, the way you talk: greetings, "um" and repeated words are left out. Each goal or task gets a short title, and the rest of what you said goes into its details.</p><p class="text-muted">Speak naturally, in English. For example: <i>"I want to save R30 000 by June, remind me to move R2 000 every payday, and run 10 km by the end of the year, gym every Monday."</i></p>' +
       '<div class="voice-rec"><button type="button" class="mic' + (voiceSupported() ? '' : ' is-off') + '" data-mic aria-label="Start recording"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span data-micstate>' + (voiceSupported() ? 'Tap the microphone and speak' : 'Type below, or use the microphone on your phone\'s keyboard') + '</span></div>' +
       '<textarea class="form-control" rows="4" data-said placeholder="Or type it here…">' + esc(prefill || '') + '</textarea>' +
       '<div class="btn-row"><button type="button" class="btn btn--primary" data-understand>Show me what you understood</button></div><div data-suggest></div></div>', 'modal--lg');
@@ -1329,7 +1349,7 @@
       box.innerHTML = '<h3 class="mini-h">Did you mean…</h3><div class="sugg-cards">' + items.map(function (it, i) {
         var extra = it.type === 'goal' ? (KL[it.kind] + (it.target ? ': ' + (it.kind === 'number' ? it.target + ' ' + (it.unit || '') : money(it.target)) : '') + (it.accountId ? ' · ' + nm(it.accountId) : '') + (it.categoryId ? ' · ' + nm(it.categoryId) : '')) : (it.repeat !== 'Never' ? 'repeats ' + it.repeat.toLowerCase() : 'once') + (it.goalRef !== undefined ? ' · for: ' + items[it.goalRef].title : '');
         return '<label class="sugg-card sugg-card--' + it.type + '"><input type="checkbox" data-take="' + i + '" checked><span class="sugg-body"><span class="sugg-type">' + (it.type === 'goal' ? ic('target', 'ic-xs') + ' Goal · ' + esc(it.area) : ic('check', 'ic-xs') + ' Task') + '</span>' +
-          '<input class="form-control form-control--sm" data-title="' + i + '" value="' + esc(it.title) + '"><small>' + esc(extra) + '</small><span class="sugg-when"><span>' + (it.type === 'goal' ? 'Finish by' : 'When') + '</span><input class="form-control form-control--sm" type="date" data-due="' + i + '" value="' + esc(it.due || '') + '"></span></span></label>';
+          '<input class="form-control form-control--sm sugg-subject" data-title="' + i + '" value="' + esc(it.title) + '" aria-label="Title"><textarea class="form-control form-control--sm sugg-desc" rows="2" data-desc="' + i + '" placeholder="Details (optional)" aria-label="Details">' + esc(it.description || '') + '</textarea><small>' + esc(extra) + '</small><span class="sugg-when"><span>' + (it.type === 'goal' ? 'Finish by' : 'When') + '</span><input class="form-control form-control--sm" type="date" data-due="' + i + '" value="' + esc(it.due || '') + '"></span></span></label>';
       }).join('') + '</div><div class="btn-row"><button type="button" class="btn btn--primary" data-yes>Yes, add ' + (items.length === 1 ? 'it' : 'these') + '</button><span class="text-muted">You can change any of them later.</span></div>';
     };
     $('[data-understand]', m.el).addEventListener('click', understand);
@@ -1341,16 +1361,16 @@
       items.reduce(function (p, it, i) {
         return p.then(function () {
           if (!$('[data-take="' + i + '"]', m.el).checked) return;
-          var title = $('[data-title="' + i + '"]', m.el).value.trim(), due = $('[data-due="' + i + '"]', m.el).value; if (!title) return;
+          var title = $('[data-title="' + i + '"]', m.el).value.trim(), notes = $('[data-desc="' + i + '"]', m.el).value.trim(), due = $('[data-due="' + i + '"]', m.el).value; if (!title) return;
           if (it.type === 'goal') {
-            var g = { Title: title, Area: it.area, Measure: GOAL_KINDS[it.kind].measure, Due: due, Horizon: horizonFor(due), Year: due ? Number(due.slice(0, 4)) : '', Start: today(), Status: 'Not started' };
+            var g = { Title: title, Notes: notes, Why: it.why || '', Area: it.area, Measure: GOAL_KINDS[it.kind].measure, Due: due, Horizon: horizonFor(due), Year: due ? Number(due.slice(0, 4)) : '', Start: today(), Status: 'Not started' };
             if (it.kind === 'number') { g.Target = it.target; g.Unit = it.unit; g.StartValue = 0; g.Current = 0; }
             if (it.kind === 'save') { g.Target = it.target; g.StartValue = 0; if (it.accountId) g.AccountID = it.accountId; else g.Measure = 'Tasks completed'; }
             if (it.kind === 'limit') { g.Target = it.target; if (it.categoryId) g.CategoryID = it.categoryId; else g.Measure = 'Tasks completed'; }
             if (it.kind === 'debt') { if (it.accountId) g.AccountID = it.accountId; else g.Measure = 'Tasks completed'; }
             return api('save', { entity: 'goals', data: g }).then(function (r) { ids[i] = r.id; added.goal++; });
           }
-          return api('save', { entity: 'tasks', data: { Title: title, Due: due, Repeat: it.repeat, GoalID: it.goalRef !== undefined && ids[it.goalRef] ? ids[it.goalRef] : '' } }).then(function () { added.task++; });
+          return api('save', { entity: 'tasks', data: { Title: title, Notes: notes, Due: due, Repeat: it.repeat, GoalID: it.goalRef !== undefined && ids[it.goalRef] ? ids[it.goalRef] : '' } }).then(function () { added.task++; });
         });
       }, Promise.resolve()).then(function () {
         m.close(); refreshLists();

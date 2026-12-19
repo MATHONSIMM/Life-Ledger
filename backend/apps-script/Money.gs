@@ -358,14 +358,16 @@ function monthTotals_(month, txs) {
  * Monthly expenses: the bills you expect to pay (rent R3 350, phone R399 ...), typed in once.
  * They are the budget for their category; a one-month amount changes just that month.
  * ===================================================================== */
+/** One month's changes: a = amount, d = day it is paid, p = marked paid on (date). Old rows hold a plain amount. */
+function monthOv_(o, month) { const v = o[month]; return v === undefined ? {} : typeof v === 'object' && v ? v : { a: v }; }
 function overrides_(x) { try { const o = JSON.parse(String(x.Overrides || '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
 /** The expenses that apply in a month, with that month's amount. */
 function expensesFor_(month) {
   return readTable_('Expenses').filter(x => x.Status !== 'Hidden').map(x => {
     const from = plain_(x.Month), once = x.Repeat === 'One month only';
     if (once ? from !== month : (from && from > month)) return null;
-    const o = overrides_(x), amount = month in o ? num_(o[month]) : num_(x.Amount);
-    return { x, amount, usual: num_(x.Amount), changed: month in o && !once };
+    const v = monthOv_(overrides_(x), month), amount = 'a' in v ? num_(v.a) : num_(x.Amount);
+    return { x, amount, usual: num_(x.Amount), changed: 'a' in v && !once, day: Number(v.d || x.Day) || 0, dayChanged: !!v.d && Number(v.d) !== Number(x.Day), marked: v.p || '' };
   }).filter(Boolean);
 }
 function plannedFor_(month) { const m = {}; expensesFor_(month).forEach(e => { m[e.x.CategoryID] = (m[e.x.CategoryID] || 0) + e.amount; }); return m; }
@@ -493,10 +495,11 @@ function expensePlan_(b) {
       const hits = inMonth.filter(t => t.CategoryID === x.CategoryID && (!kw || String(t.Description).toUpperCase().indexOf(kw) !== -1));
       paid = round2_(hits.reduce((s, t) => s + used_(c, num_(t.Amount)), 0)); hits.forEach(t => { const d = ymd_(t.Date); if (d > paidOn) paidOn = d; });
     }
-    const day = Number(x.Day) || 0, a = e.amount;
-    const status = paid === null ? 'See category' : a && paid > a * 1.02 ? 'Over' : a && paid >= a * 0.98 ? 'Paid' : paid > 0 ? 'Part paid' : !a ? 'Skipped' : month < now || (month === now && day && day < today) ? 'Not paid yet' : 'Due';
+    const day = e.day, a = e.amount;
+    if (e.marked && !(paid >= a * 0.98)) { paid = paid > 0 ? paid : a; paidOn = paidOn || e.marked; }
+    const status = e.marked && paid <= a * 1.02 ? 'Paid' : paid === null ? 'See category' : a && paid > a * 1.02 ? 'Over' : a && paid >= a * 0.98 ? 'Paid' : paid > 0 ? 'Part paid' : !a ? 'Skipped' : month < now || (month === now && day && day < today) ? 'Not paid yet' : 'Due';
     return { id: x.ExpenseID, name: plain_(x.Name), categoryId: x.CategoryID, category: c ? plain_(c.Name) : '', group: c ? c.Group : '', kind: c ? c.Kind : '', amount: round2_(a), usual: round2_(e.usual), changed: e.changed,
-      repeat: x.Repeat || 'Every month', from: plain_(x.Month), day: day || '', accountId: x.AccountID || '', match: plain_(x.Match), notes: plain_(x.Notes), paid, paidOn, status };
+      repeat: x.Repeat || 'Every month', from: plain_(x.Month), day: day || '', usualDay: Number(x.Day) || '', dayChanged: e.dayChanged, payDate: day ? month + '-' + String(Math.min(day, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate())).padStart(2, '0') : '', marked: e.marked, accountId: x.AccountID || '', match: plain_(x.Match), notes: plain_(x.Notes), paid, paidOn, status };
   }).sort((p, q) => (p.day || 99) - (q.day || 99) || q.amount - p.amount);
   const bud = budgetsFor_(month), tot = monthTotals_(month, txs), prev = [1, 2, 3].map(n => monthTotals_(monthShift_(month, -n), txs)), planned = plannedFor_(month);
   const lines = readTable_('Categories').filter(c => c.Kind !== 'Transfer' && c.Kind !== 'Ignore').map(c => {
@@ -506,22 +509,51 @@ function expensePlan_(b) {
   }).filter(l => l.budget || l.actual || l.avg3).sort((p, q) => KINDS.indexOf(p.kind) - KINDS.indexOf(q.kind) || q.budget - p.budget || q.actual - p.actual);
   const sum = (f, k) => round2_(lines.filter(f).reduce((s, l) => s + l[k], 0));
   const out = l => l.kind !== 'Income', inc = l => l.kind === 'Income';
-  return { month, label: monthLabel_(month), items, lines,
+  return { month, label: monthLabel_(month), items, lines, suggestions: month >= now ? regularPayments_(txs, cats, list) : [],
     totals: { planned: round2_(items.reduce((s, i) => s + i.amount, 0)), paid: round2_(items.reduce((s, i) => s + (i.paid || 0), 0)),
       budgetOut: sum(out, 'budget'), actualOut: sum(out, 'actual'), avgOut: sum(out, 'avg3'), budgetIn: sum(inc, 'budget'), actualIn: sum(inc, 'actual'), avgIn: sum(inc, 'avg3') },
     canEdit: can_(user, 'money.edit') };
 }
-/** A different amount for one month only (blank goes back to the usual amount). */
+/** Payments that came off every month for the last 3-4 months at about the same amount, and are not in the list yet. */
+function regularPayments_(txs, cats, list) {
+  const months = monthKeys_(4, latestMonth_()), g = {}, have = {}, kws = list.map(e => plain_(e.x.Match).toUpperCase()).filter(Boolean);
+  list.forEach(e => { have[e.x.CategoryID] = 1; });
+  txs.forEach(t => {
+    const m = period_(t.Date); if (months.indexOf(m) === -1 || num_(t.Amount) >= 0) return;
+    const c = cats[t.CategoryID]; if (!c || ['Expense', 'Debt repayment', 'Savings'].indexOf(c.Kind) === -1 || have[c.CategoryID]) return;
+    const key = merchantKey_(t.Description); if (!key || kws.some(k => key.indexOf(k) !== -1 || k.indexOf(key) !== -1)) return;
+    const x = g[key] || (g[key] = { key, cat: c, months: {}, last: '', amount: 0 });
+    x.months[m] = (x.months[m] || 0) + Math.abs(num_(t.Amount)); const d = ymd_(t.Date); if (d > x.last) { x.last = d; x.amount = Math.abs(num_(t.Amount)); }
+  });
+  return Object.keys(g).map(k => g[k]).filter(x => {
+    const v = Object.keys(x.months).map(m => x.months[m]); if (v.length < 3) return false;
+    const avg = v.reduce((a, b) => a + b, 0) / v.length; return avg >= 20 && v.every(n => Math.abs(n - avg) <= Math.max(30, avg * 0.2));
+  }).sort((p, q) => q.amount - p.amount).slice(0, 8)
+    .map(x => ({ name: titleCase_(x.key), keyword: x.key, categoryId: x.cat.CategoryID, category: plain_(x.cat.Name), amount: round2_(x.amount), day: Number(x.last.slice(8, 10)) || '' }));
+}
+/** Change one month only: amount (blank = usual), pay date (blank = usual day), or mark it paid (blank = not marked). */
 function setExpenseMonth_(b) {
   const user = requirePerm_(b.token, 'money.edit');
   const x = mustFind_(entity_('expenses'), b.id), month = String(b.month || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw userError_('Month looks like 2027-01.');
-  const o = overrides_(x);
-  if (b.amount === '' || b.amount === null || b.amount === undefined) delete o[month];
-  else { const n = Number(String(b.amount).replace(/[\s,R]/g, '')); if (!isFinite(n) || n < 0) throw userError_('Amounts are 0 or more.'); if (x.Repeat === 'One month only') { writeCell_(entity_('expenses'), x.ExpenseID, 'Amount', round2_(n)); return { ok: true }; } o[month] = round2_(n); }
+  const o = overrides_(x), v = Object.assign({}, monthOv_(o, month)), once = x.Repeat === 'One month only';
+  const blank = z => z === '' || z === null;
+  if ('amount' in b) {
+    if (blank(b.amount)) delete v.a;
+    else { const n = Number(String(b.amount).replace(/[\s,R]/g, '')); if (!isFinite(n) || n < 0) throw userError_('Amounts are 0 or more.'); if (once) writeCell_(entity_('expenses'), x.ExpenseID, 'Amount', round2_(n)); else v.a = round2_(n); }
+  }
+  if ('date' in b) {
+    if (blank(b.date)) delete v.d;
+    else { const m = /^(\d{4}-\d{2})-(\d{2})$/.exec(String(b.date)); if (!m || m[1] !== month) throw userError_('Choose a date in ' + monthLabel_(month) + '.'); if (once || !num_(x.Day)) { writeCell_(entity_('expenses'), x.ExpenseID, 'Day', Number(m[2])); delete v.d; } else if (Number(m[2]) === Number(x.Day)) delete v.d; else v.d = Number(m[2]); }
+  }
+  if ('paid' in b) {
+    if (blank(b.paid)) delete v.p;
+    else { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.paid))) throw userError_('Paid on needs a date.'); v.p = String(b.paid); }
+  }
+  if (Object.keys(v).length) o[month] = v; else delete o[month];
   const keep = Object.keys(o).sort().slice(-36), clean = {}; keep.forEach(k => { clean[k] = o[k]; });
   writeCell_(entity_('expenses'), x.ExpenseID, 'Overrides', JSON.stringify(clean));
-  log_(user.Email, 'expense_month_set', x.ExpenseID, month + ' ' + (b.amount === '' ? 'usual' : b.amount));
+  log_(user.Email, 'expense_month_set', x.ExpenseID, month + ' ' + JSON.stringify(v));
   return { ok: true };
 }
 Object.assign(ACTIONS, { expensePlan: expensePlan_, setExpenseMonth: setExpenseMonth_ });

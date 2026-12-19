@@ -432,7 +432,7 @@ function lists_(user) {
   return { banks: BANKS, accountKinds: ACCOUNT_KINDS, debtKinds: DEBT_KINDS, importFormats: IMPORT_FORMATS, amountsAs: AMOUNTS_AS, groups: GROUPS, kinds: KINDS, needs: NEEDS, catFlags: CAT_FLAGS,
     matches: MATCHES, directions: DIRECTIONS, active: ACTIVE, ruleStatuses: RULE_STATUSES, accStatuses: ACC_STATUSES, yesno: YESNO, recStatuses: REC_STATUSES, areas: AREAS, areaColors: AREA_COLORS,
     horizons: HORIZONS, measures: MEASURES, goalStatuses: GOAL_STATUSES, quarters: QUARTERS, taskStatuses: TASK_STATUSES, repeats: REPEATS, priorities: PRIORITIES, reviewTypes: REVIEW_TYPES, reviewStatuses: REVIEW_STATUSES,
-    accounts: money ? readTable_('Accounts').filter(a => a.Status !== 'Closed').map(a => ({ id: a.AccountID, name: plain_(a.Name), type: a.Type, color: a.Color || '' })) : [],
+    accounts: money ? readTable_('Accounts').filter(a => a.Status !== 'Closed').map(a => ({ id: a.AccountID, name: plain_(a.Name), type: a.Type, bank: plain_(a.Bank), color: a.Color || '' })) : [],
     categories: money ? readTable_('Categories').filter(c => c.Status !== 'Hidden').sort((x, y) => (num_(x.Order) - num_(y.Order)) || plain_(x.Name).localeCompare(plain_(y.Name)))
       .map(c => ({ id: c.CategoryID, name: plain_(c.Name), group: c.Group, kind: c.Kind, color: c.Color || '' })) : [],
     goals: life ? readTable_('Goals').filter(g => g.Status !== 'Dropped').map(g => ({ id: g.GoalID, name: plain_(g.Title), area: g.Area, horizon: g.Horizon })) : [] };

@@ -59,3 +59,8 @@
 - Import: add-an-account (bank + type, auto name) from the Import page and from the file row; "Load my starting data" card when there are no accounts.
 - Drive: each account gets its folder when added; uploads and Drive imports saved as <account>/<year>/<account> - <Mon YYYY>.csv. Backend 1.1.0.
 - Monthly expenses page (#/expenses): typed-in expected bills (every month or one month only, due day, payee words), one-month amounts, paid status from statements; expenses set their category budget; planned vs actual vs 3-month average. Backend 1.2.0 (new Expenses tab, made automatically). API tests 126.
+
+## 19 Dec
+- Monthly expenses: pay date per row (one month only, or the usual day), "Paid" button (marked paid until the statement shows it), regular payments found in statements added in one tap. Backend 1.3.0.
+- Voice: filler removed (greetings, um, "I think", "can you", repeated and cut-off words); short subject as the title, the rest as details (Notes), reason as Why; follow-on sentences join the item before. test-parse 20.
+- Import: account guessed from file name / bank / last used. Phone layout fixes (insights, reconcile, month picker). All 23 pages checked desktop + phone, no errors. API tests 131.

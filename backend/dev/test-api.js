@@ -126,6 +126,17 @@ async function firstSignIn(email, temp, pw) {
   ok((await must('expensePlan', { token: T, month: shiftM(PM, -1) })).items.every(i => i.id !== ex1), 'not planned before the month it starts');
   await must('save', { token: T, entity: 'expenses', data: { Name: 'Car service', CategoryID: C('Transport'), Amount: 2500, Repeat: 'One month only', Month: shiftM(PM, 1) } });
   ok((await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.some(i => i.name === 'Car service') && !(await must('expensePlan', { token: T, month: shiftM(PM, 2) })).items.some(i => i.name === 'Car service'), 'a once-off expense shows in its month only');
+  await must('setExpenseMonth', { token: T, id: ex1, month: PM, date: PM + '-05' });
+  ep = await must('expensePlan', { token: T, month: PM }); it = ep.items.find(i => i.id === ex1);
+  ok(it.payDate === PM + '-05' && it.dayChanged && it.usualDay === 2, 'pay date moved for one month only');
+  ok((await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.find(i => i.id === ex1).payDate === shiftM(PM, 1) + '-02', 'next month keeps the usual day');
+  ok(await refused('setExpenseMonth', { token: T, id: ex1, month: PM, date: shiftM(PM, 1) + '-05' }), 'a pay date outside the month is refused');
+  const car = (await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.find(i => i.name === 'Car service');
+  await must('setExpenseMonth', { token: T, id: car.id, month: shiftM(PM, 1), paid: shiftM(PM, 1) + '-09' });
+  let c2 = (await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.find(i => i.name === 'Car service');
+  ok(c2.status === 'Paid' && c2.paid === 2500 && c2.paidOn === shiftM(PM, 1) + '-09' && c2.marked, 'marked as paid before the statement is in');
+  await must('setExpenseMonth', { token: T, id: car.id, month: shiftM(PM, 1), paid: '' });
+  ok((await must('expensePlan', { token: T, month: shiftM(PM, 1) })).items.find(i => i.name === 'Car service').status !== 'Paid', 'undo marked as paid');
   await must('setExpenseMonth', { token: T, id: ex1, month: PM, amount: '' });
   ok((await must('expensePlan', { token: T, month: PM })).items.find(i => i.id === ex1).amount === 6200, 'blank goes back to the usual amount');
   const bs = await must('budgetSheet', { token: T, month: PM });

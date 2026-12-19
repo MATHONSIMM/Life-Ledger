@@ -89,7 +89,7 @@ function upcoming_(days) {
   });
   const out = [], plannedCats = {};
   [period_(new Date(today)), monthShift_(period_(new Date(today)), 1)].forEach(m => expensesFor_(m).forEach(e => {
-    plannedCats[e.x.CategoryID] = 1; const day = Number(e.x.Day); if (!day || !e.amount) return;
+    plannedCats[e.x.CategoryID] = 1; const day = e.day; if (!day || !e.amount || e.marked) return;
     const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1, Math.min(day, new Date(y, mo, 0).getDate()));
     if (d.getTime() >= today && d.getTime() <= end) out.push({ date: ymd_(d), name: plain_(e.x.Name), amount: round2_(e.amount), kind: 'payment' });
   }));
