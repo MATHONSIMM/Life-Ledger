@@ -64,3 +64,4 @@
 - Monthly expenses: pay date per row (one month only, or the usual day), "Paid" button (marked paid until the statement shows it), regular payments found in statements added in one tap. Backend 1.3.0.
 - Voice: filler removed (greetings, um, "I think", "can you", repeated and cut-off words); short subject as the title, the rest as details (Notes), reason as Why; follow-on sentences join the item before. test-parse 20.
 - Import: account guessed from file name / bank / last used. Phone layout fixes (insights, reconcile, month picker). All 23 pages checked desktop + phone, no errors. API tests 131.
+- Dark theme is now Graphite (neutral charcoal #0e1012/#16191c, green accent #34d399, gold #f5b544); old red/green-tinted dark colours replaced. Phone: month picker on its own line.

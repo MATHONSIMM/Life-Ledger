@@ -3,7 +3,7 @@
 :root{--c-blue:#047857;--c-cyan:#d97706;--c-border:#e7e5e4;
   --app-bg:#f7f4f2;--side:#011c16;--side-2:#3b0d0d;--side-text:#dcc4c4;--side-active:#047857;
   --ok:#16a34a;--ok-bg:#dcfce7;--warn:#d97706;--warn-bg:#fef3c7;--bad:#dc2626;--bad-bg:#d1fae5;--info:#065f46;--info-bg:#d1fae5;--grey-bg:#f1eeec}
-:root[data-theme="dark"]{--app-bg:#120707;--c-border:rgba(255,255,255,.1);--ok-bg:rgba(22,163,74,.18);--warn-bg:rgba(217,119,6,.2);--bad-bg:rgba(5,150,105,.2);--info-bg:rgba(185,28,28,.2);--grey-bg:rgba(255,255,255,.07)}
+:root[data-theme="dark"]{--app-bg:#0e1012;--side:#0a0c0d;--side-2:#0a0c0d;--side-text:#a7b0b8;--side-active:#34d399;--c-blue:#34d399;--c-border:#262b30;--ok:#4ade80;--ok-bg:rgba(52,211,153,.16);--warn:#f5b544;--warn-bg:rgba(245,181,68,.16);--bad:#f87171;--bad-bg:rgba(248,113,113,.16);--info:#93c5fd;--info-bg:rgba(147,197,253,.14);--grey-bg:rgba(255,255,255,.06)}
 body.portal{background:var(--app-bg);font-size:15px}
 .app-shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
 .sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;background:linear-gradient(180deg,var(--side) 0%,#120404 100%);color:var(--side-text);display:flex;flex-direction:column;z-index:60}
@@ -25,7 +25,7 @@ body.portal{background:var(--app-bg);font-size:15px}
 .side-help b{display:block;color:#fff;margin-bottom:4px;font-family:var(--head)}
 .app-main{display:flex;flex-direction:column;min-width:0}
 .app-topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;height:68px;padding:0 28px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--c-border)}
-:root[data-theme="dark"] .app-topbar{background:rgba(20,7,7,.92)}
+:root[data-theme="dark"] .app-topbar{background:rgba(14,16,18,.92)}
 .app-topbar-title{font:700 1.15rem var(--head);color:var(--text);margin-right:auto;white-space:nowrap}
 .top-search{position:relative;flex:0 1 340px}
 .top-search input{width:100%;height:42px;border-radius:999px;border:1px solid var(--c-border);background:var(--surface-2);padding:0 16px 0 40px;font:400 .92rem var(--body);color:var(--text)}
