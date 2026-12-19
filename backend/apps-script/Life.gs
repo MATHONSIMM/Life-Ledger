@@ -105,7 +105,7 @@ function yearPlan_(b) {
   const ids = goals.map(g => g.GoalID);
   const tasks = readTable_('Tasks').filter(t => (ids.indexOf(t.GoalID) !== -1 || !t.GoalID) && ymd_(t.Due).slice(0, 4) === String(year));
   const areas = AREAS.map(a => ({ area: a, color: AREA_COLORS[a], goals: goals.filter(g => g.Area === a).map(g => view_('goals', g, user)) })).filter(a => a.goals.length);
-  const months = []; for (let m = 1; m <= 12; m++) { const k = year + '-' + ('0' + m).slice(-2); months.push({ month: k, label: monthLabel_(k), tasks: tasks.filter(t => period_(t.Due) === k).map(t => view_('tasks', t, user)) }); }
+  const months = []; for (let m = 1; m <= 12; m++) { const k = year + '-' + ('0' + m).slice(-2); months.push({ month: k, label: monthLabel_(k), tasks: tasks.filter(t => calPeriod_(t.Due) === k).map(t => view_('tasks', t, user)) }); }
   const quarters = ['Q1', 'Q2', 'Q3', 'Q4'].map(q => ({ quarter: q, goals: goals.filter(g => g.Quarter === q).map(g => ({ id: g.GoalID, title: plain_(g.Title), status: g.Status })) }));
   const all = goals.filter(g => g.Horizon !== 'Life vision').map(g => goalProgress_(g).Progress);
   return { year, theme: setting_('year_theme'), areas, months, quarters, overall: all.length ? Math.round(all.reduce((s, x) => s + x, 0) / all.length) : 0,
@@ -142,7 +142,7 @@ function reviewData_(type, period, user) {
   if (type === 'Monthly') months = [p];
   else if (type === 'Quarterly') { const y = p.slice(0, 4), q = Number(p.slice(-1)); months = [1, 2, 3].map(i => y + '-' + ('0' + ((q - 1) * 3 + i)).slice(-2)); }
   else for (let m = 1; m <= 12; m++) months.push(p.slice(0, 4) + '-' + ('0' + m).slice(-2));
-  const from = months[0] + '-01', to = monthEnd_(months[months.length - 1]);
+  const from = monthStart_(months[0]), to = monthEnd_(months[months.length - 1]);
   const out = { type, period: p, from, to };
   if (!user || can_(user, 'money.view')) {
     const txs = readTable_('Transactions');
@@ -170,7 +170,7 @@ function reviewPrepare_(b) {
   const user = requirePerm_(b.token, 'goals.view');
   const type = REVIEW_TYPES.indexOf(b.type) !== -1 ? b.type : 'Monthly';
   const now = new Date();
-  const lastMonth = period_(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const lastMonth = monthShift_(period_(now), -1);
   const period = String(b.period || (type === 'Monthly' ? lastMonth : type === 'Quarterly' ? lastMonth.slice(0, 4) + '-Q' + Math.ceil(Number(lastMonth.slice(5)) / 3) : String(now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear())));
   const existing = readTable_('Reviews').find(r => r.Type === type && plain_(r.Period) === period);
   return { type, period, existing: existing ? view_('reviews', existing, user) : null, data: reviewData_(type, period, user),

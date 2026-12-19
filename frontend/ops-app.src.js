@@ -55,14 +55,16 @@
   /* ---------------- menu: top-level links and groups that open and close ---------------- */
   var NAV = [
     { top: ['dashboard', 'Dashboard', 'grid', 'dashboard.view'] },
+    { top: ['goals', 'Goals', 'target', 'goals.view'] },
+    { top: ['tasks', 'Tasks', 'check', 'goals.view'] },
+    { top: ['moneydate', 'Money date', 'flag', 'money.view'] },
+    { top: ['calendar', 'Calendar', 'calendar', 'dashboard.view'] },
     { g: 'Finances', icon: 'money', items: [['month', 'This month', 'pie', 'money.view'], ['import', 'Import statements', 'upload', 'imports.run'], ['map', 'Map transactions', 'tag', 'money.view'], ['transactions', 'Transactions', 'receipt', 'money.view'], ['expenses', 'Monthly expenses', 'list', 'money.view'], ['budget', 'Budget', 'scale', 'money.view'],
       ['reconcile', 'Reconcile and close', 'checksquare', 'money.view'], ['accounts', 'Accounts', 'wallet', 'money.view'], ['insights', 'Insights and plans', 'bulb', 'money.view'], ['reports', 'Reports', 'chart', 'reports.view'], ['categories', 'Categories', 'tag', 'money.view'], ['rules', 'Mapping rules', 'repeat', 'money.view']] },
-    { g: 'Goals and plan', icon: 'target', items: [['goals', 'Goals', 'target', 'goals.view'], ['plan', 'Year plan', 'flag', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
-    { top: ['tasks', 'Tasks', 'check', 'goals.view'] },
-    { top: ['calendar', 'Calendar', 'calendar', 'dashboard.view'] },
+    { g: 'Plan ahead', icon: 'scale', items: [['calculator', 'Savings calculator', 'scale', 'goals.view'], ['plan', 'Year plan', 'flag', 'goals.view'], ['reviews', 'Reviews', 'book', 'goals.view']] },
     { g: 'Settings', icon: 'settings', items: [['settings', 'Settings', 'settings', 'settings.view'], ['activity', 'Activity log', 'clock', 'audit.view']] },
   ];
-  function navOpen() { try { return JSON.parse(localStorage.getItem('ll-nav-open') || '{"Finances":1,"Goals and plan":1}'); } catch (e) { return {}; } }
+  function navOpen() { try { return JSON.parse(localStorage.getItem('ll-nav-open') || '{"Finances":1}'); } catch (e) { return {}; } }
   function drawNav() {
     var open = navOpen();
     var link = function (i, sub) { return '<a href="#/' + i[0] + '" data-nav="' + i[0] + '"' + (sub ? ' class="sub"' : '') + '>' + ic(i[2]) + ' <span>' + i[1] + '</span><span class="count" data-count="' + i[0] + '" hidden></span></a>'; };
@@ -683,7 +685,11 @@
   /* ---------------- Life Ledger screens ---------------- */
   function amt(n) { var v = Number(n) || 0; return '<span class="' + (v < 0 ? 'amt-out' : v > 0 ? 'amt-in' : '') + '">' + (v > 0 ? '+' : '') + money(v) + '</span>'; }
   function monthLabel(k) { var p = String(k || '').split('-'); return p.length > 1 ? MON[Number(p[1]) - 1] + ' ' + p[0] : k; }
-  function thisMonth() { return today().slice(0, 7); }
+  function startDay() { var n = Number(S.settings && S.settings.values && S.settings.values.month_start_day) || 1; return Math.min(28, Math.max(1, n)); }
+  /** The money month we are in: with a pay month from the 20th, 20 Dec to 19 Jan is "2027-01". */
+  function thisMonth() { var d = new Date(), s = startDay(); if (s > 1 && d.getDate() >= s) d = new Date(d.getFullYear(), d.getMonth() + 1, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  function calMonth() { return today().slice(0, 7); }
+  function monthRange(k) { var s = startDay(); if (s === 1) return ''; var p = k.split('-').map(Number), a = new Date(p[0], p[1] - 2, s), b = new Date(p[0], p[1] - 1, s - 1); return a.getDate() + ' ' + MON[a.getMonth()] + ' to ' + b.getDate() + ' ' + MON[b.getMonth()]; }
   function shiftMonth(k, n) { var p = k.split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
   function q(k) { return (S.query || {})[k]; }
   function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
@@ -693,7 +699,7 @@
     return '<span class="meter meter--' + cls + '"><i style="width:' + Math.min(100, p) + '%"></i>' + (opts.mark !== undefined && opts.mark !== null ? '<b class="meter-mark" style="left:' + Math.min(100, opts.mark) + '%" title="Where you should be by now: ' + opts.mark + '%"></b>' : '') + '</span>';
   }
   function paceBadge(p) { return p ? '<span class="pace pace--' + p.toLowerCase().replace(/[^a-z]+/g, '-') + '">' + esc(p) + '</span>' : ''; }
-  function monthPicker(months, cur, attr) { var list = months.indexOf(cur) === -1 ? [cur].concat(months) : months; return '<select class="form-control form-control--sm" ' + attr + ' aria-label="Month">' + list.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>'; }
+  function monthPicker(months, cur, attr) { var list = months.indexOf(cur) === -1 ? [cur].concat(months) : months; return '<select class="form-control form-control--sm" ' + attr + ' aria-label="Month">' + list.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + (monthRange(m) ? ' · ' + monthRange(m) : '') + '</option>'; }).join('') + '</select>'; }
   function refreshLists() { return api('settings').then(function (s) { S.settings = s; S.lists = s.lists; }); }
   function kpi(icon, value, label, sub, href, cls) { return '<a class="kpi kpi--' + (cls || 0) + '" href="' + (href || '#/dashboard') + '"><div class="kpi-icon">' + ic(icon) + '</div><div class="kpi-value">' + value + '</div><div class="kpi-label">' + esc(label) + '</div><div class="kpi-sub">' + sub + '</div></a>'; }
 
@@ -712,7 +718,7 @@
       var k = d.kpis, money_ = k.netWorth !== undefined, life = k.goalsActive !== undefined;
       var months = (d.months || []).slice(0, 18);
       var head = '<div class="dash-head"><div><h1>Dashboard</h1><p>' + (d.theme ? 'Word for the year: <b class="theme-word">' + esc(d.theme) + '</b> · ' : '') + 'Your financial position, progress and next actions at a glance.</p></div>' +
-        (money_ ? '<label class="month-pick">' + ic('calendar') + '<select data-dmonth aria-label="Month">' + months.map(function (m) { return '<option value="' + m + '"' + (m === d.month ? ' selected' : '') + '>' + esc(monthLabelLong(m)) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+        (money_ ? '<label class="month-pick">' + ic('calendar') + '<select data-dmonth aria-label="Month">' + months.map(function (m) { return '<option value="' + m + '"' + (m === d.month ? ' selected' : '') + '>' + esc(monthLabelLong(m)) + (monthRange(m) ? ' · ' + monthRange(m) : '') + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
       var kp = '';
       if (money_) {
         kp += '<a class="kp kp--nw" href="#/reports"><span class="kp-h">' + ic('scale') + ' Net worth</span><b>' + money(Math.round(k.netWorth)) + '</b><span class="kp-s">' + pctChip(k.netWorthPct, true) + ' vs ' + esc(monthLabel(shiftMonth(d.month, -1)).slice(0, 3)) + ' (' + moneyShort(k.netWorthPrev) + ')</span></a>';
@@ -743,7 +749,27 @@
         '<section class="card side-card"><div class="sc-head">' + ic('bulb') + '<div><h2>Quick actions</h2></div></div><div class="qa-grid">' +
         (can('money.edit') ? '<button class="qa" data-qa="tx">' + ic('receipt') + '<span>Add transaction</span></button>' : '') + (can('goals.edit') ? '<button class="qa" data-qa="goal">' + ic('target') + '<span>Add goal</span></button><button class="qa" data-qa="task">' + ic('checksquare') + '<span>Add task</span></button>' : '') +
         (can('reports.view') ? '<a class="qa" href="#/reports">' + ic('chart') + '<span>Run reports</span></a>' : '') + (can('imports.run') ? '<a class="qa" href="#/import">' + ic('upload') + '<span>Import statements</span></a>' : '') + (can('goals.edit') ? '<button class="qa" data-qa="voice"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Say it</span></button>' : '') + '</div></section></aside>';
-      view.innerHTML = head + '<div class="dash2"><div class="dash-main"><div class="kp-row">' + kp + '</div><div class="q-grid">' + q.join('') + '</div></div>' + right + '</div>';
+      var byN = {}; q.forEach(function (h) { var m = /class="q q-(\d)/.exec(h); if (m) byN[m[1]] = h; });
+      var flags = d.flags || [], reds = flags.filter(function (f) { return f.level === 'red'; }).length;
+      var sideCards = right.split('<section class="card side-card">');
+      var tabs = [];
+      if (money_) tabs.push({ id: 'flags', label: 'Red flags', count: flags.length, hot: reds, html: '<section class="q q-flags"><div class="q-head"><span class="q-n">' + ic('flag') + '</span><div><h2>Where did my money go wrong?</h2><p>Over budget, more than usual, things you are watching, and payments to automate (' + esc(d.monthLabel) + ').</p></div></div><div data-dflags>' + flagList(flags, d.month, { max: 8 }) + '</div>' + (flags.length > 8 ? '<a class="q-more" href="#/moneydate">All ' + flags.length + ' on the money date</a>' : '') + '</section>' });
+      if (byN[2]) tabs.push({ id: 'budget', label: 'Budget', html: byN[2] });
+      if (byN[1]) tabs.push({ id: 'stand', label: 'Where I stand', html: byN[1] });
+      if (byN[4]) tabs.push({ id: 'goals', label: 'Goals', html: byN[4] });
+      if (byN[3]) tabs.push({ id: 'attention', label: 'Attention', count: d.attention.length, html: byN[3] });
+      if (byN[5]) tabs.push({ id: 'next', label: 'Next', html: byN[5] });
+      if (sideCards[1]) tabs.push({ id: 'todo', label: 'To do', phone: 1, html: '<section class="card side-card">' + sideCards[1] });
+      if (sideCards[2]) tabs.push({ id: 'dates', label: 'Coming up', phone: 1, html: '<section class="card side-card">' + sideCards[2] });
+      var saved = (function () { try { return localStorage.getItem('ll-dash-tab'); } catch (e) { return ''; } })();
+      var cur = tabs.some(function (t) { return t.id === saved; }) ? saved : (reds && money_ ? 'flags' : tabs.length ? tabs[0].id : '');
+      var tabBar = '<div class="dtabs" role="tablist" aria-label="Dashboard sections">' + tabs.map(function (t) { return '<button type="button" role="tab" id="dt-' + t.id + '" class="dtab' + (t.phone ? ' dtab--phone' : '') + (t.id === cur ? ' on' : '') + '" aria-selected="' + (t.id === cur) + '" aria-controls="dp-' + t.id + '" data-dtab="' + t.id + '">' + esc(t.label) + (t.count ? '<span class="dtab-n' + (t.hot ? ' hot' : '') + '">' + t.count + '</span>' : '') + '</button>'; }).join('') + '</div>';
+      var panels = tabs.map(function (t) { return '<div class="dpanel' + (t.phone ? ' dpanel--phone' : '') + '" role="tabpanel" id="dp-' + t.id + '" aria-labelledby="dt-' + t.id + '"' + (t.id === cur ? '' : ' hidden') + '>' + t.html + '</div>'; }).join('');
+      view.innerHTML = head + '<div class="dash2"><div class="dash-main"><div class="kp-row">' + kp + '</div>' + tabBar + panels + '</div>' + right + '</div>';
+      var dfb = $('[data-dflags]'); if (dfb) wireFlags(dfb, flags, d.month);
+      view.addEventListener('click', function (e) { var b = e.target.closest('[data-dtab]'); if (!b) return; var id = b.getAttribute('data-dtab');
+        $$('.dtab', view).forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+        $$('.dpanel', view).forEach(function (p2) { p2.hidden = p2.id !== 'dp-' + id; }); try { localStorage.setItem('ll-dash-tab', id); } catch (er) { /* private mode */ } });
       var dm = $('[data-dmonth]'); if (dm) dm.addEventListener('change', function () { S.listState.dashMonth = dm.value === thisMonth() ? '' : dm.value; rerender(); });
       wireTaskChecks(view);
       view.addEventListener('click', function (e) {
@@ -762,20 +788,20 @@
   /* ---- calendar: Google Calendar events plus everything dated in Life Ledger ---- */
   function calendarPage() {
     setTitle('Calendar');
-    var st = S.listState.cal = S.listState.cal || { month: thisMonth() };
+    var st = S.listState.cal = S.listState.cal || { month: calMonth() };
     return api('calendar', { month: st.month }).then(function (d) {
       var by = {}; d.items.forEach(function (i) { (by[i.date] = by[i.date] || []).push(i); });
       var p = d.month.split('-').map(Number), first = new Date(p[0], p[1] - 1, 1), startDow = (first.getDay() + 6) % 7, days = new Date(p[0], p[1], 0).getDate(), t = today();
       var cells = ''; for (var i = 0; i < startDow; i++) cells += '<div class="lc-cell is-empty"></div>';
       for (var dd = 1; dd <= days; dd++) { var key = d.month + '-' + ('0' + dd).slice(-2), list = by[key] || [];
         cells += '<div class="lc-cell' + (key === t ? ' is-today' : key < t ? ' is-past' : '') + '"><span class="lc-day">' + dd + '</span>' + list.slice(0, 4).map(function (x) { return '<a class="lc-item ci--' + x.kind + '" href="' + (x.href || '#/calendar') + '" title="' + esc(x.title) + '">' + (x.time ? '<b>' + esc(x.time) + '</b> ' : '') + esc(x.title) + '</a>'; }).join('') + (list.length > 4 ? '<small class="lc-more">+' + (list.length - 4) + ' more</small>' : '') + '</div>'; }
-      var agenda = d.items.filter(function (x) { return x.date >= (d.month === thisMonth() ? t : d.month + '-01'); });
+      var agenda = d.items.filter(function (x) { return x.date >= (d.month === calMonth() ? t : d.month + '-01'); });
       view.innerHTML = '<div class="page-intro"><div><h1>' + esc(monthLabelLong(d.month)) + '</h1><p>' + (d.googleConnected ? 'Your Google Calendar events together with tasks, goal deadlines, your money date and the payments and income Life Ledger expects.' : 'Tasks, goal deadlines, your money date and expected payments. Your Google Calendar appears here once the backend is connected.') + '</p></div><div class="toolbar-right"><div class="seg"><button class="seg-btn" data-cm="-1">‹</button><button class="seg-btn on" data-cm="0">Today</button><button class="seg-btn" data-cm="1">›</button></div>' + (can('goals.edit') ? '<button class="btn btn--primary btn--sm" data-newtask>+ Task</button>' : '') + '</div></div>' +
         '<div class="lc-legend">' + [['event', 'Google Calendar'], ['task', 'Task'], ['goal', 'Goal deadline'], ['payment', 'Expected payment'], ['income', 'Expected income'], ['moneydate', 'Money date']].map(function (x) { return '<span><i class="ud-dot ud--' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>' +
         '<div class="lc-wrap"><div class="lc-grid"><div class="lc-dow">Mon</div><div class="lc-dow">Tue</div><div class="lc-dow">Wed</div><div class="lc-dow">Thu</div><div class="lc-dow">Fri</div><div class="lc-dow">Sat</div><div class="lc-dow">Sun</div>' + cells + '</div>' +
         '<section class="card lc-agenda"><div class="card-header"><h2 class="card-title">Coming up</h2></div>' + (agenda.length ? '<ul class="ud-list">' + agenda.slice(0, 30).map(function (u) { return '<li><i class="ud-dot ud--' + u.kind + '"></i><a href="' + (u.href || '#/calendar') + '">' + esc(u.title) + (u.amount ? ' <small>' + money(u.amount) + '</small>' : '') + '</a><span>' + esc(dayShort(u.date)) + (u.time ? ' ' + esc(u.time) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="text-muted">Nothing else this month.</p>') + '</section></div>';
       view.addEventListener('click', function (e) {
-        var c = e.target.closest('[data-cm]'); if (c) { var n = Number(c.getAttribute('data-cm')); st.month = n ? shiftMonth(st.month, n) : thisMonth(); rerender(); }
+        var c = e.target.closest('[data-cm]'); if (c) { var n = Number(c.getAttribute('data-cm')); st.month = n ? shiftMonth(st.month, n) : calMonth(); rerender(); }
         if (e.target.closest('[data-newtask]')) editForm('tasks').then(rerender);
       });
     });
@@ -830,8 +856,8 @@
 
   /* ---- budget editor ---- */
   /* ---- monthly expenses: the bills you expect to pay, against what you actually paid ---- */
-  function expenseForm(x, month) {
-    x = x || {};
+  function expenseForm(x, month, rng) {
+    x = x || {}; rng = rng || { start: month + '-01', end: lastDay(month) };
     return new Promise(function (res) {
       var cats = L('categories').filter(function (c) { return c.kind !== 'Transfer' && c.kind !== 'Ignore' && c.kind !== 'Income'; });
       var m = modal('<h2 class="modal-title">' + (x.id ? 'Change expense' : 'Add an expense') + '</h2><form class="form-grid" data-exf>' +
@@ -839,7 +865,7 @@
         '<div class="form-group"><label for="ex-amt">Amount</label><input id="ex-amt" name="amount" class="form-control" type="number" step="0.01" min="0" inputmode="decimal" required value="' + esc(x.id ? x.usual : '') + '"></div>' +
         '<div class="form-group"><label for="ex-cat">Category</label><select id="ex-cat" name="cat" class="form-control" required><option value="">Choose…</option>' + cats.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === x.categoryId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="form-group"><label for="ex-rep">How often</label><select id="ex-rep" name="rep" class="form-control"><option value="Every month">Every month</option><option value="One month only"' + (x.repeat === 'One month only' ? ' selected' : '') + '>Only in ' + esc(monthLabel(month)) + '</option></select></div>' +
-        '<div class="form-group"><label for="ex-day">Pay date <small>(optional)</small></label><input id="ex-day" name="day" class="form-control" type="date" min="' + month + '-01" max="' + month + '-' + String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()) + '" value="' + esc(x.payDate || '') + '"><small class="text-muted">Every month it is planned on the same day.</small></div>' +
+        '<div class="form-group"><label for="ex-day">Pay date <small>(optional)</small></label><input id="ex-day" name="day" class="form-control" type="date" min="' + esc(rng.start) + '" max="' + esc(rng.end) + '" value="' + esc(x.payDate || '') + '"><small class="text-muted">Every month it is planned on the same day.</small></div>' +
         '<div class="form-group"><label for="ex-acc">Paid from <small>(optional)</small></label><select id="ex-acc" name="acc" class="form-control"><option value=""></option>' + L('accounts').map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === x.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="form-group span-2"><label for="ex-match">Words on your statement <small>(optional)</small></label><input id="ex-match" name="match" class="form-control" maxlength="60" placeholder="For example the landlord\'s name" value="' + esc(x.match || '') + '"><small class="text-muted">Use this when one category has several expenses, so each payment is matched to the right one.</small></div>' +
         '<div class="modal-actions">' + (x.id ? '<button type="button" class="btn btn--ghost btn--danger" data-exdel>Remove</button>' : '') + '<button type="button" class="btn btn--ghost" data-close>Cancel</button><button class="btn btn--primary">' + (x.id ? 'Save' : 'Add expense') + '</button></div></form>', 'modal--sm');
@@ -869,12 +895,12 @@
       view.innerHTML = '<div class="page-intro"><div><h1>Monthly expenses</h1><p>Type in what you expect to pay each month. These amounts are your budget, not the average of past months. Change the date or amount right in the list: it changes only ' + esc(d.label) + '. Tap <b>Paid</b> when you have paid, if the statement is not in yet.</p></div><div class="toolbar-right">' + monthPicker(months, d.month, 'data-emonth') + (canEdit ? '<button class="btn btn--primary btn--sm" data-exnew>+ Add an expense</button>' : '') + '</div></div>' +
         '<div class="sum-strip">' + [['Planned this month', t.planned, 'out'], ['Paid so far', t.paid, 'save'], ['Still to pay', Math.max(0, t.planned - t.paid), 'debt'], ['Income planned', t.budgetIn, 'in'], ['Left after the plan', left, left < 0 ? 'neg' : 'left']]
           .map(function (x) { return '<div class="sum sum--' + x[2] + '"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('') + '</div>' +
-        '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('list') + ' Your expenses for ' + esc(d.label) + '</h2><span class="card-sub">' + d.items.length + ' expense' + (d.items.length === 1 ? '' : 's') + ' · paid is read from your imported statements</span></div></div>' +
+        '<section class="card"><div class="card-header"><div><h2 class="card-title">' + ic('list') + ' Your expenses for ' + esc(d.label) + '</h2><span class="card-sub">' + (d.range ? esc(d.range) + ' · ' : '') + d.items.length + ' expense' + (d.items.length === 1 ? '' : 's') + ' · paid is read from your imported statements</span></div></div>' +
         (d.items.length ? '<div class="table-scroll"><table class="data-table ex-table"><thead><tr><th>Expense</th><th>Pay date</th><th class="num">Amount</th><th class="num">Paid</th><th>Status</th><th></th></tr></thead><tbody>' +
           d.items.map(function (i) {
             var paidOk = i.status === 'Paid' || i.status === 'Over';
             return '<tr><td><b>' + esc(i.name) + '</b><small>' + esc(i.category) + (i.accountId ? ' · ' + esc(nm(i.accountId) || '') : '') + (i.repeat === 'One month only' ? ' · once-off' : '') + '</small></td>' +
-              '<td><input class="form-control form-control--sm ex-date" type="date" min="' + esc(d.month) + '-01" max="' + esc(lastDay(d.month)) + '" data-exd="' + esc(i.id) + '" value="' + esc(i.payDate) + '" aria-label="Pay date for ' + esc(i.name) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.dayChanged ? '<small class="ex-changed">usually day ' + esc(i.usualDay) + '</small>' : '') + '</td>' +
+              '<td><input class="form-control form-control--sm ex-date" type="date" min="' + esc(d.start) + '" max="' + esc(d.end) + '" data-exd="' + esc(i.id) + '" value="' + esc(i.payDate) + '" aria-label="Pay date for ' + esc(i.name) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.dayChanged ? '<small class="ex-changed">usually day ' + esc(i.usualDay) + '</small>' : '') + '</td>' +
               '<td class="num"><input class="form-control form-control--sm num-input" type="number" step="0.01" min="0" inputmode="decimal" data-exm="' + esc(i.id) + '" value="' + esc(i.amount) + '" aria-label="' + esc(i.name) + ' in ' + esc(d.label) + '"' + (canEdit ? '' : ' disabled') + '>' + (i.changed ? '<small class="ex-changed">usually ' + money(i.usual) + ' · <button type="button" class="link-btn" data-exreset="' + esc(i.id) + '">reset</button></small>' : '') + '</td>' +
               '<td class="num">' + (i.paid === null ? '<span class="text-muted">–</span>' : money(i.paid)) + (i.paidOn ? '<small>' + date(i.paidOn) + (i.marked ? ' · marked' : '') + '</small>' : '') + '</td><td>' + badge(i.status) + '</td>' +
               '<td class="ex-act">' + (canEdit ? (i.marked ? '<button class="btn btn--ghost btn--sm" data-exunpaid="' + esc(i.id) + '" title="Undo marked as paid">Undo paid</button>' : paidOk ? '' : '<button class="btn btn--ghost btn--sm" data-expaid="' + esc(i.id) + '" title="Mark as paid today, before the statement is in">' + ic('check', 'ic-xs') + ' Paid</button>') + '<button class="btn btn--ghost btn--sm" data-exedit="' + esc(i.id) + '">Edit</button>' : '') + '</td></tr>';
@@ -900,16 +926,123 @@
         api('setExpenseMonth', { id: i.id, month: d.month, amount: v === '' || (Number(v) === i.usual && i.repeat !== 'One month only') ? '' : v }).then(function () { toast(i.name + ': ' + (v === '' ? 'back to the usual amount' : money(v) + ' for ' + d.label)); rerender(); }).catch(fail);
       });
       view.addEventListener('click', function (e) {
-        if (e.target.closest('[data-exnew]')) expenseForm(null, d.month).then(function (ok) { if (ok) rerender(); });
-        var ed = e.target.closest('[data-exedit]'); if (ed) expenseForm(byId[ed.getAttribute('data-exedit')], d.month).then(function (ok) { if (ok) rerender(); });
+        if (e.target.closest('[data-exnew]')) expenseForm(null, d.month, d).then(function (ok) { if (ok) rerender(); });
+        var ed = e.target.closest('[data-exedit]'); if (ed) expenseForm(byId[ed.getAttribute('data-exedit')], d.month, d).then(function (ok) { if (ok) rerender(); });
         var addSug = function (n) { var g = d.suggestions[n]; return api('save', { entity: 'expenses', data: { Name: g.name, CategoryID: g.categoryId, Amount: g.amount, Repeat: 'Every month', Day: g.day, Match: g.keyword, Month: d.month } }); };
         var sa = e.target.closest('[data-sugadd]'); if (sa) { sa.disabled = true; addSug(Number(sa.getAttribute('data-sugadd'))).then(function () { toast(d.suggestions[Number(sa.getAttribute('data-sugadd'))].name + ' added'); rerender(); }).catch(function (x) { sa.disabled = false; fail(x); }); }
         if (e.target.closest('[data-sugall]')) { e.target.closest('[data-sugall]').disabled = true; d.suggestions.reduce(function (p, g, n) { return p.then(function () { return addSug(n); }); }, Promise.resolve()).then(function () { toast(d.suggestions.length + ' regular payments added'); rerender(); }).catch(fail); }
-        var pd = e.target.closest('[data-expaid]'); if (pd) { var ip = byId[pd.getAttribute('data-expaid')], on = d.month === thisMonth() ? today() : ip.payDate || lastDay(d.month); api('setExpenseMonth', { id: ip.id, month: d.month, paid: on }).then(function () { toast(ip.name + ' marked as paid on ' + date(on)); rerender(); }).catch(fail); }
+        var pd = e.target.closest('[data-expaid]'); if (pd) { var ip = byId[pd.getAttribute('data-expaid')], on = d.month === thisMonth() ? today() : ip.payDate || d.end; api('setExpenseMonth', { id: ip.id, month: d.month, paid: on }).then(function () { toast(ip.name + ' marked as paid on ' + date(on)); rerender(); }).catch(fail); }
         var up = e.target.closest('[data-exunpaid]'); if (up) api('setExpenseMonth', { id: up.getAttribute('data-exunpaid'), month: d.month, paid: '' }).then(function () { toast('No longer marked as paid'); rerender(); }).catch(fail);
         var rs = e.target.closest('[data-exreset]'); if (rs) api('setExpenseMonth', { id: rs.getAttribute('data-exreset'), month: d.month, amount: '' }).then(function () { toast('Back to the usual amount'); rerender(); }).catch(fail);
       });
     });
+  }
+
+  /* ---- red flags: where the money went wrong, with one-tap fixes ---- */
+  var FLAG_IC = { over: 'alert', up: 'chart', watch: 'flag', instalment: 'repeat', automate: 'repeat', repeat: 'receipt' };
+  function flagList(flags, month, opts) {
+    opts = opts || {};
+    if (!flags.length) return '<div class="empty empty--sm">' + ic('check') + '<p><b>No red flags.</b> Nothing over budget, up sharply or paid by hand every month.</p></div>';
+    return '<ul class="rf-list">' + flags.slice(0, opts.max || 15).map(function (f, i) {
+      var act = '';
+      if (can('money.edit')) {
+        if (f.kind === 'automate') act = '<button class="btn btn--ghost btn--sm" data-fl-exp="' + i + '">Add to monthly expenses</button>';
+        else if (f.categoryId && f.watching) act = '<button class="btn btn--ghost btn--sm" data-fl-watch="' + i + '" data-on="0">Stop watching</button>';
+        else if (f.categoryId) act = '<button class="btn btn--ghost btn--sm" data-fl-watch="' + i + '" data-on="1" title="Mark this category to avoid or limit this month">Watch it</button>';
+      }
+      return '<li class="rf rf--' + f.level + '"><span class="rf-ic">' + ic(FLAG_IC[f.kind] || 'alert') + '</span><a class="rf-t" href="' + esc(f.href) + '"><b>' + esc(f.title) + '</b><small>' + esc(f.detail) + '</small></a><span class="rf-amt">' + money(Math.round(f.amount)) + '</span><span class="rf-act">' + act + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function wireFlags(box, flags, month) {
+    box.addEventListener('click', function (e) {
+      var w = e.target.closest('[data-fl-watch]'), x = e.target.closest('[data-fl-exp]');
+      if (w) { var f = flags[Number(w.getAttribute('data-fl-watch'))], on = w.getAttribute('data-on') === '1'; w.disabled = true;
+        api('save', { entity: 'categories', data: { id: f.categoryId, Flag: on ? 'Watch' : '' } }).then(function () { toast(on ? 'Watching ' + (nm(f.categoryId) || 'it') + ': it shows here every month until you stop' : 'No longer watching'); refreshLists(); rerender(); }).catch(function (er) { w.disabled = false; fail(er); }); }
+      if (x) { var g = flags[Number(x.getAttribute('data-fl-exp'))]; x.disabled = true;
+        api('save', { entity: 'expenses', data: { Name: g.payee, CategoryID: g.categoryId, Amount: g.amountEach || g.amount, Repeat: 'Every month', Day: g.day || '', Match: String(g.payee).toUpperCase(), Month: month || thisMonth() } }).then(function () { toast(g.payee + ' added to monthly expenses. Next: set it up as a debit order in your banking app.'); }).catch(function (er) { x.disabled = false; fail(er); }); }
+    });
+  }
+
+  /* ---- money date: the monthly routine on one screen ---- */
+  function moneyDatePage() {
+    setTitle('Money date');
+    return api('moneyDate', { month: q('m') || '' }).then(function (d) {
+      var months = [shiftMonth(thisMonth(), 0), shiftMonth(thisMonth(), -1), shiftMonth(thisMonth(), -2), shiftMonth(thisMonth(), -3)];
+      var setup = d.setUp ? '' : '<section class="card card--note md-setup"><div class="card-header"><div><h2 class="card-title">' + ic('flag') + ' Set up your monthly routine</h2><span class="card-sub">One tap. You can change any of it later.</span></div></div>' +
+        '<ul class="mdy-what"><li>Your money month runs from payday to the day before the next payday.</li><li>Repeating tasks: <b>download and import statements</b> on payday morning, and <b>money date</b> the day after, both in your Google Calendar.</li><li>One-off tasks: list your fixed payments, set up debit orders, open an emergency-fund account, and schedule the payday transfer.</li></ul>' +
+        '<form class="mdy-form" data-mdsetup><label>Payday <input class="form-control form-control--sm" type="number" min="1" max="28" name="payday" value="' + esc(d.payday || 20) + '" inputmode="numeric"></label><button class="btn btn--primary btn--sm">Set up my routine</button></form></section>';
+      view.innerHTML = '<div class="page-intro"><div><h1>Money date</h1><p>Once a month, on payday. Go through the steps from top to bottom: about 30 minutes.</p></div><div class="toolbar-right">' + monthPicker(months, d.month, 'data-mdmonth') + '</div></div>' + setup +
+        '<section class="card mdy-card"><div class="card-header"><div><h2 class="card-title">' + esc(d.label) + (d.range ? ' <small class="text-muted">' + esc(d.range) + '</small>' : '') + '</h2><span class="card-sub">' + d.done + ' of ' + d.steps.length + ' done</span></div>' + meter(Math.round(d.done / d.steps.length * 100)) + '</div>' +
+        '<ol class="mdy-steps">' + d.steps.map(function (s2, i) {
+          var btn = s2.mark && d.canEdit ? (s2.key === 'flags' ? '<button class="btn btn--ghost btn--sm" data-mdflags>' + (S.mdOpen ? 'Hide' : 'See') + ' red flags</button>' : '') + (s2.href ? '<a class="btn btn--ghost btn--sm" href="' + s2.href + '">' + esc(s2.action) + '</a>' : '') + '<button class="btn btn--' + (s2.done ? 'ghost' : 'primary') + ' btn--sm" data-mdmark="' + s2.mark + '" data-on="' + (s2.done ? 0 : 1) + '">' + (s2.done ? 'Undo' : 'Done') + '</button>'
+            : s2.href ? '<a class="btn btn--' + (s2.done ? 'ghost' : 'primary') + ' btn--sm" href="' + s2.href + '">' + esc(s2.action) + '</a>' : '';
+          return '<li class="mdy-step' + (s2.done ? ' is-done' : '') + '"><span class="mdy-n">' + (s2.done ? ic('check') : (i + 1)) + '</span><span class="mdy-t"><b>' + esc(s2.title) + '</b><small>' + esc(s2.text) + '</small></span><span class="mdy-act">' + btn + '</span></li>' +
+            (s2.key === 'flags' && S.mdOpen ? '<li class="mdy-flags" data-mdfl>' + flagList(d.flags, d.month) + '</li>' : '');
+        }).join('') + '</ol></section>' +
+        '<div class="mdy-grid"><section class="card"><div class="card-header"><h2 class="card-title">' + ic('wallet') + ' Statements</h2><a class="card-sub" href="#/import">Import</a></div><ul class="mdy-accs">' +
+          (d.accounts.length ? d.accounts.map(function (a) { return '<li><span>' + esc(a.name) + '</span><small>' + (a.last ? 'up to ' + date(a.last) : 'nothing yet') + '</small>' + badge(a.closed ? 'Closed' : a.upToDate ? 'Imported' : a.last ? 'Waiting' : 'No transactions') + '</li>'; }).join('') : '<li class="text-muted">No accounts yet.</li>') + '</ul></section>' +
+        '<section class="card"><div class="card-header"><h2 class="card-title">' + ic('repeat') + ' Your routine</h2><a class="card-sub" href="#/tasks">Tasks</a></div><ul class="mdy-accs">' +
+          (d.routine.length ? d.routine.map(function (t) { return '<li><a href="#/tasks/' + encodeURIComponent(t.id) + '">' + esc(t.title) + '</a><small>' + (t.repeat === 'Monthly' ? 'every month · next ' : '') + date(t.due) + '</small>' + badge(t.done ? 'Done' : t.repeat === 'Monthly' ? 'Monthly' : 'To do') + '</li>'; }).join('') : '<li class="text-muted">Set up your routine above.</li>') + '</ul></section></div>';
+      var mm = $('[data-mdmonth]'); if (mm) mm.addEventListener('change', function () { go('#/moneydate?m=' + mm.value); });
+      var fb = $('[data-mdfl]'); if (fb) wireFlags(fb, d.flags, d.month);
+      var sf = $('[data-mdsetup]'); if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); var b2 = sf.querySelector('button'); b2.disabled = true;
+        api('setupRoutine', { payday: sf.payday.value }).then(function (r) { return refreshLists().then(function () { toast('Routine set: ' + r.added + ' tasks added, your month now starts on the ' + r.payday + 'th'); rerender(); }); }).catch(function (er) { b2.disabled = false; fail(er); }); });
+      view.addEventListener('click', function (e) {
+        if (e.target.closest('[data-mdflags]')) { S.mdOpen = !S.mdOpen; rerender(); }
+        var mk = e.target.closest('[data-mdmark]'); if (mk) { mk.disabled = true; api('markMoneyDate', { month: d.month, step: mk.getAttribute('data-mdmark'), done: mk.getAttribute('data-on') === '1' }).then(function () { rerender(); }).catch(fail); }
+      });
+    });
+  }
+
+  /* ---- savings calculator ---- */
+  function calcSave(target, have, months, ratePct) {
+    var r = (Number(ratePct) || 0) / 1200, n = Math.max(1, Math.round(months)), grow = Math.pow(1 + r, n), need = target - have * grow;
+    if (need <= 0) return { monthly: 0, months: n, paidIn: 0, interest: Math.max(0, have * grow - have) };
+    var pmt = r ? need * r / (grow - 1) : need / n;
+    return { monthly: pmt, months: n, paidIn: pmt * n, interest: target - have - pmt * n };
+  }
+  function calcMonths(target, have, pmt, ratePct) {
+    var r = (Number(ratePct) || 0) / 1200; if (have >= target) return 0; if (pmt <= 0) return Infinity;
+    var n = r ? Math.log((pmt + target * r) / (pmt + have * r)) / Math.log(1 + r) : (target - have) / pmt;
+    return Math.ceil(n - 1e-9);
+  }
+  function calculatorPage() {
+    setTitle('Savings calculator');
+    var st = S.calc = S.calc || { mode: 'monthly', target: 100000, have: 0, months: 24, monthly: 2000, rate: 0, name: 'Emergency fund' };
+    view.innerHTML = '<div class="page-intro"><div><h1>Savings calculator</h1><p>How much to put away each month for something you want, or how long it takes at the amount you can afford. Banks pay different interest: leave it at 0 if you are not sure, and the answer is on the safe side.</p></div></div>' +
+      '<div class="calc-grid"><form class="card calc-form" data-calc novalidate><div class="seg" role="tablist"><button type="button" class="seg-btn' + (st.mode === 'monthly' ? ' on' : '') + '" data-cmode="monthly">How much a month?</button><button type="button" class="seg-btn' + (st.mode === 'time' ? ' on' : '') + '" data-cmode="time">How long will it take?</button></div>' +
+        '<div class="form-group"><label for="c-name">What for</label><input id="c-name" class="form-control" name="what" maxlength="80" value="' + esc(st.name) + '"></div>' +
+        '<div class="form-group"><label for="c-t">Amount I want</label><input id="c-t" class="form-control" name="amt" type="number" min="0" step="100" inputmode="decimal" value="' + esc(st.target) + '"></div>' +
+        '<div class="form-group"><label for="c-h">Already saved <small>(optional)</small></label><input id="c-h" class="form-control" name="have" type="number" min="0" step="100" inputmode="decimal" value="' + esc(st.have) + '"></div>' +
+        (st.mode === 'monthly' ? '<div class="form-group"><label for="c-m">In how many months</label><input id="c-m" class="form-control" name="months" type="number" min="1" max="600" inputmode="numeric" value="' + esc(st.months) + '"></div>'
+          : '<div class="form-group"><label for="c-p">I can put away each month</label><input id="c-p" class="form-control" name="monthly" type="number" min="0" step="50" inputmode="decimal" value="' + esc(st.monthly) + '"></div>') +
+        '<div class="form-group"><label for="c-r">Interest per year, % <small>(optional)</small></label><input id="c-r" class="form-control" name="rate" type="number" min="0" max="30" step="0.25" inputmode="decimal" value="' + esc(st.rate) + '"></div></form>' +
+      '<section class="card calc-out" data-cout aria-live="polite"></section></div>';
+    var f = $('[data-calc]'), out = $('[data-cout]'), res = null;
+    var draw = function () {
+      st.name = f.what.value; st.target = Number(f.amt.value) || 0; st.have = Number(f.have.value) || 0; st.rate = Number(f.rate.value) || 0;
+      if (f.months) st.months = Math.max(1, Number(f.months.value) || 1); if (f.monthly) st.monthly = Number(f.monthly.value) || 0;
+      var n = st.mode === 'monthly' ? st.months : calcMonths(st.target, st.have, st.monthly, st.rate);
+      if (!isFinite(n)) { out.innerHTML = '<p class="text-muted">Put in a monthly amount above 0.</p>'; res = null; return; }
+      res = st.mode === 'monthly' ? calcSave(st.target, st.have, n, st.rate) : (function () { var x = calcSave(st.target, st.have, Math.max(1, n), st.rate); x.monthly = st.monthly; x.paidIn = st.monthly * n; x.interest = Math.max(0, st.target - st.have - x.paidIn); return x; })();
+      var when = new Date(); when.setMonth(when.getMonth() + n); res.due = ymd(new Date(when.getFullYear(), when.getMonth() + 1, 0)); res.n = n;
+      var yrs = n >= 12 ? ' (' + (Math.round(n / 12 * 10) / 10) + ' years)' : '';
+      out.innerHTML = (st.mode === 'monthly' ? '<small class="calc-k">Put away each month</small><b class="calc-big">' + money(Math.ceil(res.monthly)) + '</b><p>for ' + n + ' months' + yrs + ' to reach ' + money(st.target) + ' by ' + date(res.due) + '.</p>'
+          : n === 0 ? '<b class="calc-big">You are there already</b>' : '<small class="calc-k">It takes</small><b class="calc-big">' + n + ' months' + yrs + '</b><p>at ' + money(st.monthly) + ' a month, reaching ' + money(st.target) + ' around ' + date(res.due) + '.</p>') +
+        '<ul class="calc-sum"><li><span>You put in</span><b>' + money(Math.round(res.paidIn)) + '</b></li>' + (st.have ? '<li><span>Already saved</span><b>' + money(st.have) + '</b></li>' : '') + '<li><span>Interest earned</span><b>' + money(Math.round(Math.max(0, res.interest))) + '</b></li></ul>' +
+        (can('goals.edit') && n > 0 ? '<div class="btn-row"><button type="button" class="btn btn--primary btn--sm" data-cgoal>Make it a goal</button>' + (can('money.edit') ? '<button type="button" class="btn btn--ghost btn--sm" data-cexp>Add ' + money(Math.ceil(res.monthly)) + ' to monthly expenses</button>' : '') + '</div><p class="text-muted calc-tip">Then schedule a transfer of that amount on payday in your banking app, so it saves itself.</p>' : '');
+    };
+    f.addEventListener('input', draw); draw();
+    view.addEventListener('click', function (e) {
+      var m = e.target.closest('[data-cmode]'); if (m) { st.mode = m.getAttribute('data-cmode'); calculatorPage(); return; }
+      if (!res) return;
+      if (e.target.closest('[data-cgoal]')) api('save', { entity: 'goals', data: { Title: (st.name || 'Save') + ': ' + money(st.target), Area: 'Finance', Measure: 'Tasks completed', Due: res.due, Horizon: horizonFor(res.due), Year: Number(res.due.slice(0, 4)), Start: today(), Status: 'Not started', Why: 'Put away ' + money(Math.ceil(res.monthly)) + ' a month for ' + res.n + ' months.', Notes: 'From the savings calculator: target ' + money(st.target) + (st.have ? ', already saved ' + money(st.have) : '') + (st.rate ? ', ' + st.rate + '% interest a year' : '') + '. Link it to the savings account once it is open, to follow the balance.' } })
+        .then(function (r) { toast('Goal added'); go('#/goals/' + r.id); }).catch(fail);
+      if (e.target.closest('[data-cexp]')) { var sav = L('categories').find(function (c) { return c.kind === 'Savings'; });
+        if (!sav) { toast('Add a category of kind Savings first.', 'bad'); return; }
+        api('save', { entity: 'expenses', data: { Name: st.name || 'Savings', CategoryID: sav.id, Amount: Math.ceil(res.monthly), Repeat: 'Every month', Day: startDay() > 1 ? startDay() : '', Month: thisMonth() } }).then(function () { toast('Added to monthly expenses, on payday'); go('#/expenses'); }).catch(fail); }
+    });
+    return Promise.resolve();
   }
 
   function budgetPage() {
@@ -1228,7 +1361,7 @@
     var st = S.listState.plan = S.listState.plan || {};
     return api('yearPlan', { year: st.year || '' }).then(function (d) {
       st.year = d.year;
-      var nowM = thisMonth();
+      var nowM = calMonth();
       view.innerHTML = '<div class="page-intro"><div><h1>' + d.year + '</h1><p>' + (d.theme ? 'Word for the year: <b class="theme-word">' + esc(d.theme) + '</b> · ' : '') + d.counts.goals + ' goals, ' + d.counts.done + ' done · ' + d.counts.tasksDone + ' of ' + d.counts.tasksTotal + ' tasks done.</p></div><div class="toolbar-right"><div class="seg"><button class="seg-btn" data-year="' + (d.year - 1) + '">‹ ' + (d.year - 1) + '</button><button class="seg-btn on">' + d.year + '</button><button class="seg-btn" data-year="' + (d.year + 1) + '">' + (d.year + 1) + ' ›</button></div>' +
         (can('goals.edit') ? '<button class="btn btn--ghost btn--sm" data-roll>Carry goals into ' + (d.year + 1) + '</button><button class="btn btn--primary btn--sm" data-new>+ Goal for ' + d.year + '</button>' : '') + '</div></div>' +
         '<div class="year-hero"><div class="pring" style="--p:' + d.overall + '"><b>' + d.overall + '%</b><small>of the way</small></div><div class="quarters">' + d.quarters.map(function (qq) { return '<div class="qtr"><h3>' + qq.quarter + '</h3>' + (qq.goals.length ? qq.goals.map(function (g) { return '<a href="#/goals/' + g.id + '">' + esc(g.title) + ' ' + badge(g.status) + '</a>'; }).join('') : '<span class="text-muted">No quarter goals</span>') + '</div>'; }).join('') + '</div></div>' +
@@ -1825,7 +1958,7 @@
     setTitle('Settings');
     return api('settings').then(function (s) {
       S.settings = s;
-      var groups = [['You', ['owner_name', 'year_theme']], ['Money date and reminders', ['statement_day', 'reminder_time', 'calendar_reminder', 'review_reminder']], ['Money', ['currency', 'savings_target_pct', 'emergency_months', 'statements_folder']]];
+      var groups = [['You', ['owner_name', 'year_theme']], ['Money date and reminders', ['month_start_day', 'statement_day', 'reminder_time', 'calendar_reminder', 'review_reminder']], ['Money', ['currency', 'savings_target_pct', 'emergency_months', 'statements_folder']]];
       view.innerHTML = '<div class="page-intro"><div><h1>Settings</h1><p>Kept in your private Google Sheet, never in the app\'s code.</p></div></div>' +
         '<form class="settings-form" novalidate><div class="settings-grid">' + groups.map(function (g) { return '<section class="card"><div class="card-header"><h2 class="card-title">' + g[0] + '</h2></div>' + g[1].filter(function (k) { return k in s.values; }).map(function (k) {
           var v = s.values[k];
@@ -1894,7 +2027,7 @@
   /* ---------------- router ---------------- */
   var ROUTES = {
     dashboard: [dashboard, 'dashboard.view'], month: [monthPage, 'money.view'], reports: [reportsPage, 'reports.view'],
-    import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], expenses: [expensesPage, 'money.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
+    import: [importPage, 'imports.run'], map: [mapPage, 'money.view'], transactions: [transactionsPage, 'money.view'], expenses: [expensesPage, 'money.view'], moneydate: [moneyDatePage, 'money.view'], calculator: [calculatorPage, 'goals.view'], budget: [budgetPage, 'money.view'], reconcile: [reconcilePage, 'money.view'], insights: [insightsPage, 'money.view'],
     accounts: ['accounts', 'money.view'], categories: ['categories', 'money.view'], rules: ['rules', 'money.view'], imports: ['imports', 'money.view'],
     plan: [planPage, 'goals.view'], goals: [goalsPage, 'goals.view'], tasks: [tasksPage, 'goals.view'], reviews: [reviewsPage, 'goals.view'], review: [reviewPage, 'goals.view'],
     team: [teamPage, 'users.view'], calendar: [calendarPage, 'dashboard.view'], activity: [activityPage, 'audit.view'], settings: [settingsPage, 'settings.view'], account: [accountPage, null],

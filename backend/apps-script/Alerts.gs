@@ -45,8 +45,10 @@ function dashboard_(b) {
     if (over.length) out.attention.push({ kind: 'budget', icon: 'alert', text: over.length + ' categor' + (over.length === 1 ? 'y' : 'ies') + ' over budget: ' + over.slice(0, 3).map(l => l.name).join(', '), href: '#/month?m=' + month });
     out.upcomingMoney = up;
     out.statementDay = statementDayInfo_();
-    const end = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0);
-    out.thisMonth = { label: monthLabel_(month), reconciled: accs.length > 0 && !accs.some(a => txs.some(t => t.AccountID === a.AccountID && period_(t.Date) === month) && !isClosed_(a.AccountID, month)),
+    const end = new Date(monthEnd_(month) + 'T00:00:00');
+    out.flags = redFlags_(month, txs);
+    out.range = monthRange_(month);
+    out.thisMonth = { label: monthLabel_(month), range: monthRange_(month), reconciled: accs.length > 0 && !accs.some(a => txs.some(t => t.AccountID === a.AccountID && period_(t.Date) === month) && !isClosed_(a.AccountID, month)),
       daysToEnd: Math.max(0, Math.round((end.getTime() - today) / 864e5)) };
     if (notRec.length) out.actions.push({ text: 'Reconcile ' + notRec.map(a => plain_(a.Name)).slice(0, 2).join(' and '), href: '#/reconcile?m=' + recMonth });
     if (unc.length) out.actions.push({ text: 'Map ' + unc.length + ' unmapped transaction' + (unc.length === 1 ? '' : 's'), href: '#/map' });
@@ -67,7 +69,7 @@ function dashboard_(b) {
     out.tasks = dueBy(7).sort((a, c) => day_(a.Due) - day_(c.Due)).slice(0, 12).map(t => view_('tasks', t, user));
     dueBy(3).sort((a, c) => day_(a.Due) - day_(c.Due)).slice(0, 4).forEach(t => out.actions.push({ text: plain_(t.Title), taskId: t.TaskID, due: ymd_(t.Due), soon: day_(t.Due) < today + 864e5 }));
     behind.slice(0, 1).forEach(g => out.actions.push({ text: 'Update progress: ' + g.title, href: '#/goals/' + g.id }));
-    const lastMonth = period_(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const lastMonth = monthShift_(period_(now), -1);
     if (!readTable_('Reviews').some(r => r.Type === 'Monthly' && plain_(r.Period) === lastMonth && r.Status === 'Done')) out.actions.push({ text: 'Review ' + monthLabel_(lastMonth), href: '#/review?type=Monthly&period=' + lastMonth });
     if (now.getDay() >= 5 || now.getDay() === 0) out.actions.push({ text: 'Plan next week\'s priorities', href: '#/tasks' });
   }
@@ -90,7 +92,7 @@ function upcoming_(days) {
   const out = [], plannedCats = {};
   [period_(new Date(today)), monthShift_(period_(new Date(today)), 1)].forEach(m => expensesFor_(m).forEach(e => {
     plannedCats[e.x.CategoryID] = 1; const day = e.day; if (!day || !e.amount || e.marked) return;
-    const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1, Math.min(day, new Date(y, mo, 0).getDate()));
+    const d = new Date(cycleDate_(m, day) + 'T00:00:00');
     if (d.getTime() >= today && d.getTime() <= end) out.push({ date: ymd_(d), name: plain_(e.x.Name), amount: round2_(e.amount), kind: 'payment' });
   }));
   Object.keys(g).forEach(k => {
@@ -252,7 +254,7 @@ function statementDayReminder() {
   if (new Date().getDate() !== (Number(setting_('statement_day')) || 1)) return;
   const owner = PropertiesService.getScriptProperties().getProperty('OWNER_EMAIL'); if (!owner) return;
   const site = PropertiesService.getScriptProperties().getProperty('SITE_URL') || '';
-  sendMail_(owner, 'Statement day: ' + monthLabel_(period_(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1))),
+  sendMail_(owner, 'Statement day: ' + monthLabel_(monthShift_(period_(new Date()), -1)),
     '<p>It is your money date.</p><ol><li>Download last month\'s statements (CSV or OFX) into your <strong>' + esc_(setting_('statements_folder')) + '</strong> folder in Google Drive.</li><li>Open Life Ledger and choose <strong>Import from Drive</strong>.</li><li>Sort anything without a category, reconcile, and close the month.</li><li>Write your monthly review.</li></ol>' + (site ? '<p><a href="' + esc_(site) + '/portal/">Open Life Ledger</a></p>' : ''));
 }
 

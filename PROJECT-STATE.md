@@ -65,3 +65,9 @@
 - Voice: filler removed (greetings, um, "I think", "can you", repeated and cut-off words); short subject as the title, the rest as details (Notes), reason as Why; follow-on sentences join the item before. test-parse 20.
 - Import: account guessed from file name / bank / last used. Phone layout fixes (insights, reconcile, month picker). All 23 pages checked desktop + phone, no errors. API tests 131.
 - Dark theme is now Graphite (neutral charcoal #0e1012/#16191c, green accent #34d399, gold #f5b544); old red/green-tinted dark colours replaced. Phone: month picker on its own line.
+
+## 19 Dec (night)
+- Money date page (#/moneydate): six steps for the month, one-tap routine setup (pay month from payday, import task on payday 07:00, review next day 18:00, four one-off tasks), red flags inline.
+- Pay month: setting month_start_day (period_ is now the money month; calPeriod_ for calendar; monthStart_/monthEnd_/cycleDate_/monthRange_).
+- Red flags (redFlags_): over budget, more than usual, watched categories, instalments (Payflex etc.), paid by hand every month (automate), paid 3+ times. On the dashboard and money date; Watch it / Add to monthly expenses.
+- Dashboard tabs (less scrolling), KPI cards swipe on phone. Savings calculator (#/calculator). Menu: Goals, Tasks, Money date, Calendar at the top. Tables scroll inside their own box. Backend 1.4.0, API tests 142.

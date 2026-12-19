@@ -495,12 +495,12 @@ function expensePlan_(b) {
       const hits = inMonth.filter(t => t.CategoryID === x.CategoryID && (!kw || String(t.Description).toUpperCase().indexOf(kw) !== -1));
       paid = round2_(hits.reduce((s, t) => s + used_(c, num_(t.Amount)), 0)); hits.forEach(t => { const d = ymd_(t.Date); if (d > paidOn) paidOn = d; });
     }
-    const day = e.day, a = e.amount;
+    const day = e.day, a = e.amount, pd = day ? cycleDate_(month, day) : '', todayS = ymd_(new Date());
     if (e.marked && !(paid >= a * 0.98)) { paid = paid > 0 ? paid : a; paidOn = paidOn || e.marked; }
-    const status = e.marked && paid <= a * 1.02 ? 'Paid' : paid === null ? 'See category' : a && paid > a * 1.02 ? 'Over' : a && paid >= a * 0.98 ? 'Paid' : paid > 0 ? 'Part paid' : !a ? 'Skipped' : month < now || (month === now && day && day < today) ? 'Not paid yet' : 'Due';
+    const status = e.marked && paid <= a * 1.02 ? 'Paid' : paid === null ? 'See category' : a && paid > a * 1.02 ? 'Over' : a && paid >= a * 0.98 ? 'Paid' : paid > 0 ? 'Part paid' : !a ? 'Skipped' : month < now || (month === now && pd && pd < todayS) ? 'Not paid yet' : 'Due';
     return { id: x.ExpenseID, name: plain_(x.Name), categoryId: x.CategoryID, category: c ? plain_(c.Name) : '', group: c ? c.Group : '', kind: c ? c.Kind : '', amount: round2_(a), usual: round2_(e.usual), changed: e.changed,
-      repeat: x.Repeat || 'Every month', from: plain_(x.Month), day: day || '', usualDay: Number(x.Day) || '', dayChanged: e.dayChanged, payDate: day ? month + '-' + String(Math.min(day, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate())).padStart(2, '0') : '', marked: e.marked, accountId: x.AccountID || '', match: plain_(x.Match), notes: plain_(x.Notes), paid, paidOn, status };
-  }).sort((p, q) => (p.day || 99) - (q.day || 99) || q.amount - p.amount);
+      repeat: x.Repeat || 'Every month', from: plain_(x.Month), day: day || '', usualDay: Number(x.Day) || '', dayChanged: e.dayChanged, payDate: day ? cycleDate_(month, day) : '', marked: e.marked, accountId: x.AccountID || '', match: plain_(x.Match), notes: plain_(x.Notes), paid, paidOn, status };
+  }).sort((p, q) => String(p.payDate || '9').localeCompare(String(q.payDate || '9')) || q.amount - p.amount);
   const bud = budgetsFor_(month), tot = monthTotals_(month, txs), prev = [1, 2, 3].map(n => monthTotals_(monthShift_(month, -n), txs)), planned = plannedFor_(month);
   const lines = readTable_('Categories').filter(c => c.Kind !== 'Transfer' && c.Kind !== 'Ignore').map(c => {
     const id = c.CategoryID, budget = round2_(bud[id] || 0), actual = round2_(used_(c, tot[id] || 0));
@@ -509,7 +509,7 @@ function expensePlan_(b) {
   }).filter(l => l.budget || l.actual || l.avg3).sort((p, q) => KINDS.indexOf(p.kind) - KINDS.indexOf(q.kind) || q.budget - p.budget || q.actual - p.actual);
   const sum = (f, k) => round2_(lines.filter(f).reduce((s, l) => s + l[k], 0));
   const out = l => l.kind !== 'Income', inc = l => l.kind === 'Income';
-  return { month, label: monthLabel_(month), items, lines, suggestions: month >= now ? regularPayments_(txs, cats, list) : [],
+  return { month, label: monthLabel_(month), range: monthRange_(month), start: monthStart_(month), end: monthEnd_(month), items, lines, suggestions: month >= now ? regularPayments_(txs, cats, list) : [],
     totals: { planned: round2_(items.reduce((s, i) => s + i.amount, 0)), paid: round2_(items.reduce((s, i) => s + (i.paid || 0), 0)),
       budgetOut: sum(out, 'budget'), actualOut: sum(out, 'actual'), avgOut: sum(out, 'avg3'), budgetIn: sum(inc, 'budget'), actualIn: sum(inc, 'actual'), avgIn: sum(inc, 'avg3') },
     canEdit: can_(user, 'money.edit') };
@@ -544,7 +544,7 @@ function setExpenseMonth_(b) {
   }
   if ('date' in b) {
     if (blank(b.date)) delete v.d;
-    else { const m = /^(\d{4}-\d{2})-(\d{2})$/.exec(String(b.date)); if (!m || m[1] !== month) throw userError_('Choose a date in ' + monthLabel_(month) + '.'); if (once || !num_(x.Day)) { writeCell_(entity_('expenses'), x.ExpenseID, 'Day', Number(m[2])); delete v.d; } else if (Number(m[2]) === Number(x.Day)) delete v.d; else v.d = Number(m[2]); }
+    else { const m = /^(\d{4}-\d{2})-(\d{2})$/.exec(String(b.date)); if (!m || period_(b.date) !== month) throw userError_('Choose a date from ' + (monthRange_(month) || monthLabel_(month)) + '.'); if (once || !num_(x.Day)) { writeCell_(entity_('expenses'), x.ExpenseID, 'Day', Number(m[2])); delete v.d; } else if (Number(m[2]) === Number(x.Day)) delete v.d; else v.d = Number(m[2]); }
   }
   if ('paid' in b) {
     if (blank(b.paid)) delete v.p;
@@ -576,7 +576,7 @@ function reconcileState_(b) {
     const withBal = mt.filter(t => t.Balance !== '' && t.Balance !== null && t.Balance !== undefined);
     let open = rec && rec.StatementOpening !== '' ? num_(rec.StatementOpening) : withBal.length ? round2_(num_(withBal[0].Balance) - num_(withBal[0].Amount) - mt.slice(0, mt.indexOf(withBal[0])).reduce((s, t) => s + num_(t.Amount), 0)) : null;
     let close = rec && rec.StatementClosing !== '' ? num_(rec.StatementClosing) : withBal.length ? round2_(num_(withBal[withBal.length - 1].Balance) + mt.slice(mt.indexOf(withBal[withBal.length - 1]) + 1).reduce((s, t) => s + num_(t.Amount), 0)) : null;
-    if (open === null) open = balanceAt_(a, ymd_(new Date(day_(month + '-01') - 86400000)), txs);
+    if (open === null) open = balanceAt_(a, ymd_(new Date(day_(monthStart_(month)) - 86400000)), txs);
     const computed = round2_(open + sum);
     const diff = close === null ? null : round2_(close - computed);
     // gaps: a running balance that jumps means a missing or doubled line
@@ -752,3 +752,111 @@ Object.assign(ACTIONS, {
   forecast: forecast_,
   debtPlan: debtPlan_,
 });
+
+/* =====================================================================
+ * Red flags: where the money went wrong this month, and what to automate.
+ * ===================================================================== */
+const BNPL_RE_ = /PAYFLEX|PAY ?JUST ?NOW|HAPPY ?PAY|MOBICRED|LAYBUY|SPOT ?MONEY|PAYINSTALL|FLOAT PAY/i;
+const AUTO_RE_ = /\bACB\b|DEBIT ?ORDER|DEBIT ORD|DEBICHECK|NAEDO|\bD\/O\b|MAGTAPE|SCHEDULED|STOP ?ORDER|RECURRING|AUTO ?PAY/i;
+function redFlags_(month, txs) {
+  txs = txs || readTable_('Transactions');
+  const cats = catMap_(), bud = budgetsFor_(month), tot = monthTotals_(month, txs), out = [], flagged = {};
+  const prev = [1, 2, 3].map(n => monthTotals_(monthShift_(month, -n), txs)).filter(p => Object.keys(p).length);
+  Object.keys(cats).forEach(id => {
+    const c = cats[id]; if (c.Kind !== 'Expense' && c.Kind !== 'Debt repayment') return;
+    const actual = round2_(used_(c, tot[id] || 0)), budget = round2_(bud[id] || 0);
+    const avg = prev.length ? round2_(prev.reduce((s, p) => s + used_(c, p[id] || 0), 0) / prev.length) : 0, name = plain_(c.Name);
+    if (budget && actual > budget * 1.02 && actual - budget >= 50) { out.push({ level: 'red', kind: 'over', categoryId: id, title: 'Over budget: ' + name, detail: zar_(actual) + ' spent of ' + zar_(budget) + ' planned', amount: round2_(actual - budget), href: '#/transactions?m=' + month + '&cat=' + encodeURIComponent(id) }); flagged[id] = 1; }
+    else if (avg > 0 && actual > avg * 1.3 && actual - avg >= 200) { out.push({ level: 'amber', kind: 'up', categoryId: id, title: 'More than usual: ' + name, detail: zar_(actual) + ' this month, about ' + zar_(avg) + ' normally', amount: round2_(actual - avg), href: '#/transactions?m=' + month + '&cat=' + encodeURIComponent(id) }); flagged[id] = 1; }
+    if (!flagged[id] && (c.Flag === 'Watch' || c.Flag === 'Reduce') && actual > 0) out.push({ level: 'amber', kind: 'watch', categoryId: id, watching: true, title: 'You are watching: ' + name, detail: zar_(actual) + ' spent' + (budget ? ' of a ' + zar_(budget) + ' limit' : ' (no limit set)'), amount: actual, href: '#/transactions?m=' + month + '&cat=' + encodeURIComponent(id) });
+  });
+  // instalments (Payflex and the like)
+  const inst = {};
+  txs.forEach(t => { if (period_(t.Date) !== month || num_(t.Amount) >= 0 || !BNPL_RE_.test(String(t.Description) + ' ' + String(t.Merchant || ''))) return; const k = merchantKey_(t.Description); const x = inst[k] || (inst[k] = { n: 0, total: 0, cat: t.CategoryID }); x.n++; x.total += -num_(t.Amount); });
+  Object.keys(inst).forEach(k => { const x = inst[k]; out.push({ level: 'amber', kind: 'instalment', categoryId: x.cat || '', title: 'Instalments: ' + titleCase_(k), detail: x.n + ' payment' + (x.n === 1 ? '' : 's') + ' this month, ' + zar_(x.total) + '. Each is part of something already bought, so new purchases add to next month too.', amount: round2_(x.total), href: '#/transactions?m=' + month + '&q=' + encodeURIComponent(k) }); });
+  // paid by hand every month → automate; paid 3+ times this month at the same amount → look at it
+  const months = monthKeys_(4, month), g = {};
+  txs.forEach(t => {
+    const m = period_(t.Date); if (months.indexOf(m) === -1 || num_(t.Amount) >= 0) return;
+    const c = cats[t.CategoryID]; if (c && (c.Kind === 'Transfer' || c.Kind === 'Ignore' || c.Kind === 'Income')) return;
+    const d = String(t.Description) + ' ' + String(t.Merchant || ''); if (BNPL_RE_.test(d)) return;
+    const k = merchantKey_(t.Description); const x = g[k] || (g[k] = { months: {}, count: {}, auto: false, cat: c, last: '', amount: 0, inMonth: {} });
+    x.months[m] = (x.months[m] || 0) + -num_(t.Amount); x.count[m] = (x.count[m] || 0) + 1; if (AUTO_RE_.test(d)) x.auto = true;
+    const dd = ymd_(t.Date); if (dd > x.last) { x.last = dd; x.amount = -num_(t.Amount); }
+    if (m === month) { const a = round2_(-num_(t.Amount)); x.inMonth[a] = (x.inMonth[a] || 0) + 1; }
+  });
+  Object.keys(g).forEach(k => {
+    const x = g[k], v = Object.keys(x.months).map(m => x.months[m]), avg = v.reduce((a, b) => a + b, 0) / (v.length || 1);
+    const bill = !x.cat || x.cat.Kind !== 'Expense' || ['Food', 'Transport', 'Personal', 'Shopping', 'Lifestyle'].indexOf(x.cat.Group) === -1;
+    const regular = bill && v.length >= 3 && avg >= 50 && Object.keys(x.count).every(m => x.count[m] <= 2) && v.every(n => Math.abs(n - avg) <= Math.max(30, avg * 0.2));
+    if (regular && !x.auto && !(x.cat && x.cat.Flag === 'Debit order'))
+      out.push({ level: 'blue', kind: 'automate', categoryId: x.cat ? x.cat.CategoryID : '', payee: titleCase_(k), amountEach: round2_(x.amount), day: Number(x.last.slice(8, 10)) || '', title: 'Paid by hand every month: ' + titleCase_(k), detail: 'About ' + zar_(avg) + ' a month. A debit order or scheduled payment in your banking app would pay it for you.', amount: round2_(avg), href: '#/expenses' });
+    Object.keys(x.inMonth).forEach(a => { if (x.inMonth[a] >= 3 && Number(a) >= 20) out.push({ level: 'amber', kind: 'repeat', categoryId: x.cat ? x.cat.CategoryID : '', title: 'Paid ' + x.inMonth[a] + ' times this month: ' + titleCase_(k), detail: zar_(Number(a)) + ' each, ' + zar_(Number(a) * x.inMonth[a]) + ' in total', amount: round2_(Number(a) * x.inMonth[a]), href: '#/transactions?m=' + month + '&q=' + encodeURIComponent(k) }); });
+  });
+  const rank = { red: 0, amber: 1, blue: 2 };
+  return out.sort((a, b) => rank[a.level] - rank[b.level] || b.amount - a.amount).slice(0, 15);
+}
+function flags_(b) { requirePerm_(b.token, 'money.view'); const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? String(b.month) : period_(new Date()); return { month, label: monthLabel_(month), flags: redFlags_(month) }; }
+
+/* =====================================================================
+ * Money date: the once-a-month routine on one screen.
+ * ===================================================================== */
+const ROUTINE_ = [
+  { key: 'import', title: 'Download and import my bank statements', repeat: 'Monthly', offset: 0, prio: 'High', notes: 'Morning of payday, before the day starts. In each banking app download last month\'s statement as CSV, then Life Ledger → Money date → Import.' },
+  { key: 'review', title: 'Money date: map, tick off expenses, check red flags, close the month', repeat: 'Monthly', offset: 1, prio: 'High', notes: 'About 30 minutes. Open Money date and follow the steps from top to bottom.' },
+  { key: 'list', title: 'List my fixed monthly payments (rent, data, insurance and the rest)', repeat: 'Never', days: 3, notes: 'Add each one in Monthly expenses with its amount and pay date.' },
+  { key: 'auto', title: 'Set up debit orders or scheduled payments for the fixed payments', repeat: 'Never', days: 10, notes: 'In the banking app: scheduled or future-dated payments, on the day after payday, so nothing has to be sent by hand.' },
+  { key: 'open', title: 'Open a separate savings account for my emergency fund', repeat: 'Never', days: 14, notes: 'A small account just for emergencies, kept apart from day-to-day money.' },
+  { key: 'save', title: 'Schedule a transfer to the emergency fund on payday', repeat: 'Never', days: 21, notes: 'Pay yourself first: the saving goes out on payday, before the spending starts. Use the savings calculator for the amount.' },
+];
+function nextDay_(day) { const n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), day); if (d.getTime() < startOfToday_()) d.setMonth(d.getMonth() + 1); return d; }
+/** Sets the pay month and money date to payday, and adds the routine tasks (once each). */
+function setupRoutine_(b) {
+  const user = requirePerm_(b.token, 'goals.edit');
+  const payday = Math.round(Number(b.payday)); if (!(payday >= 1 && payday <= 28)) throw userError_('Payday is a day from 1 to 28.');
+  if (can_(user, 'settings.manage')) saveSettings_({ token: b.token, values: { month_start_day: String(payday), statement_day: String(payday) } });
+  const have = readTable_('Tasks').map(t => plain_(t.Title).toLowerCase()), fund = readTable_('Goals').find(g => /emergency/i.test(plain_(g.Title)) && g.Status !== 'Done');
+  const added = [];
+  ROUTINE_.forEach(r => {
+    if (have.indexOf(r.title.toLowerCase()) !== -1) return;
+    const due = r.repeat === 'Monthly' ? nextDay_(Math.min(28, payday + r.offset)) : new Date(startOfToday_() + r.days * 864e5);
+    const res = saveRecord_({ token: b.token, entity: 'tasks', data: { Title: r.title, Due: ymd_(due), Repeat: r.repeat, Priority: r.prio || 'Normal', Notes: r.notes, GoalID: (r.key === 'open' || r.key === 'save') && fund ? fund.GoalID : '' } });
+    added.push(res.id);
+    if (r.repeat === 'Monthly' && !BROWSER_DEMO_ON_() && setting_('calendar_reminder') !== 'no') { try { taskToCalendar_({ token: b.token, id: res.id, time: r.key === 'import' ? '07:00' : '18:00' }); } catch (e) { /* calendar is optional */ } }
+  });
+  return { added: added.length, payday };
+}
+function BROWSER_DEMO_ON_() { return typeof BROWSER_DEMO_ !== 'undefined' && BROWSER_DEMO_; }
+/** Where this month's routine stands. */
+function moneyDate_(b) {
+  const user = requirePerm_(b.token, 'money.view');
+  const now = period_(new Date());
+  const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? String(b.month) : monthShift_(now, -1);
+  const txs = readTable_('Transactions'), end = monthEnd_(month), accs = readTable_('Accounts').filter(a => a.Status !== 'Closed');
+  const accSt = accs.map(a => { const mine = txs.filter(t => t.AccountID === a.AccountID); const last = mine.reduce((m, t) => { const d = ymd_(t.Date); return d > m ? d : m; }, ''); return { id: a.AccountID, name: plain_(a.Name), last, upToDate: !!last && last >= ymd_(new Date(day_(end) - 5 * 864e5)), closed: isClosed_(a.AccountID, month) }; });
+  const used = accSt.filter(a => a.last);
+  const unmapped = txs.filter(t => !t.CategoryID && period_(t.Date) <= month).length;
+  const plan = expensePlan_({ token: b.token, month }), open = plan.items.filter(i => ['Due', 'Not paid yet', 'Part paid'].indexOf(i.status) !== -1);
+  const next = expensePlan_({ token: b.token, month: monthShift_(month, 1) });
+  const flags = redFlags_(month, txs), marks = (() => { try { return JSON.parse(setting_('md_' + month) || '{}'); } catch (e) { return {}; } })();
+  const steps = [
+    { key: 'import', title: 'Statements in', done: used.length > 0 && used.every(a => a.upToDate), text: used.length ? used.filter(a => a.upToDate).length + ' of ' + used.length + ' accounts imported to the end of ' + monthLabel_(month) : 'No statements imported yet', href: '#/import', action: 'Import statements' },
+    { key: 'map', title: 'Every transaction has a category', done: unmapped === 0, text: unmapped ? unmapped + ' still to map' : 'All mapped', href: '#/map', action: 'Map transactions' },
+    { key: 'expenses', title: 'Expenses ticked off', done: open.length === 0, text: open.length ? open.length + ' not paid in full: ' + open.slice(0, 3).map(i => i.name).join(', ') : 'All paid', href: '#/expenses?m=' + month, action: 'Open monthly expenses' },
+    { key: 'flags', title: 'Red flags looked at', done: !!marks.flags || flags.length === 0, text: flags.length ? flags.filter(f => f.level === 'red').length + ' red, ' + flags.filter(f => f.level !== 'red').length + ' to look at' : 'Nothing flagged', mark: 'flags', action: 'See red flags' },
+    { key: 'close', title: 'Balances match, month closed', done: used.length > 0 && used.every(a => a.closed), text: used.filter(a => a.closed).length + ' of ' + used.length + ' accounts closed for ' + monthLabel_(month), href: '#/reconcile?m=' + month, action: 'Reconcile and close' },
+    { key: 'plan', title: 'Next month planned', done: !!marks.plan, text: next.items.length + ' expenses planned for ' + next.label + ', ' + zar_(next.totals.planned) + ' of ' + zar_(next.totals.budgetIn) + ' income', href: '#/expenses?m=' + next.month, action: 'Plan ' + next.label, mark: 'plan' },
+  ];
+  const routine = readTable_('Tasks').filter(t => ROUTINE_.some(r => r.title.toLowerCase() === plain_(t.Title).toLowerCase())).map(t => ({ id: t.TaskID, title: plain_(t.Title), due: ymd_(t.Due), repeat: t.Repeat, done: t.Status === 'Done' }));
+  return { month, label: monthLabel_(month), range: monthRange_(month), steps, done: steps.filter(s => s.done).length, accounts: accSt, flags, routine, payday: startDay_() > 1 ? startDay_() : Number(setting_('statement_day')) > 1 ? Number(setting_('statement_day')) : 20, setUp: routine.length > 0, canEdit: can_(user, 'money.edit') };
+}
+function markMoneyDate_(b) {
+  requirePerm_(b.token, 'money.edit');
+  const month = String(b.month || ''); if (!/^\d{4}-\d{2}$/.test(month)) throw userError_('Month looks like 2027-01.');
+  if (['flags', 'plan'].indexOf(b.step) === -1) throw userError_('Unknown step.');
+  let m = {}; try { m = JSON.parse(setting_('md_' + month) || '{}'); } catch (e) { m = {}; }
+  if (b.done === false) delete m[b.step]; else m[b.step] = ymd_(new Date());
+  saveSettingRaw_('md_' + month, JSON.stringify(m));
+  return { ok: true };
+}
+Object.assign(ACTIONS, { flags: flags_, moneyDate: moneyDate_, markMoneyDate: markMoneyDate_, setupRoutine: setupRoutine_ });

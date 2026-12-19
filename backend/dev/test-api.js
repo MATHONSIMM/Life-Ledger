@@ -300,6 +300,31 @@ async function firstSignIn(email, temp, pw) {
   ok(await refused('remove', { token: T, entity: 'categories', id: C('Groceries') }), 'a category in use cannot be deleted');
   ok(await refused('remove', { token: T, entity: 'accounts', id: chq }), 'an account with transactions cannot be deleted');
 
+
+  console.log('Pay month, red flags, money date');
+  let fl = await must('flags', { token: T, month: PM });
+  ok(Array.isArray(fl.flags), 'red flags for a month (' + fl.flags.length + ': ' + fl.flags.slice(0, 3).map(f => f.kind).join(', ') + ')');
+  ok(fl.flags.every(f => ['red', 'amber', 'blue'].indexOf(f.level) !== -1 && f.title && f.href), 'every flag has a level, a title and a link');
+  let md = await must('moneyDate', { token: T });
+  ok(md.steps.length === 6 && md.steps.every(x => typeof x.done === 'boolean'), 'money date: six steps with done state');
+  await must('markMoneyDate', { token: T, month: md.month, step: 'plan' });
+  ok((await must('moneyDate', { token: T, month: md.month })).steps.find(x => x.key === 'plan').done, 'ticking "next month planned" sticks');
+  const rr1 = await must('setupRoutine', { token: T, payday: 20 });
+  const rr2 = await must('setupRoutine', { token: T, payday: 20 });
+  ok(rr1.added === 6 && rr2.added === 0, 'routine tasks added once (' + rr1.added + ', then ' + rr2.added + ')');
+  const rt = (await must('list', { token: T, entity: 'tasks', all: 1 })).rows.filter(t => /bank statements|Money date:/.test(t.Title));
+  ok(rt.length === 2 && rt.every(t => t.Repeat === 'Monthly') && rt.some(t => /-20$/.test(t.Due)) && rt.some(t => /-21$/.test(t.Due)), 'import on the 20th and review on the 21st, monthly');
+  const stg = await must('settings', { token: T });
+  ok(stg.values.month_start_day === '20' && stg.values.statement_day === '20', 'pay month and money date set to payday');
+  const cyc = new Date(); const curM = cyc.getDate() >= 20 ? shiftM(cyc.getFullYear() + '-' + String(cyc.getMonth() + 1).padStart(2, '0'), 1) : cyc.getFullYear() + '-' + String(cyc.getMonth() + 1).padStart(2, '0');
+  const ep20 = await must('expensePlan', { token: T, month: curM });
+  ok(ep20.start === shiftM(curM, -1) + '-20' && ep20.end === curM + '-19' && /20 .* to 19 /.test(ep20.range), 'a pay month runs from the 20th to the 19th: ' + ep20.range);
+  const exR = ep20.items.find(i => i.id === ex1);
+  ok(exR && exR.payDate === curM + '-02', 'day 2 falls in the month it ends in');
+  const fam = (await must('save', { token: T, entity: 'expenses', data: { Name: 'Money for home', CategoryID: C('Rent or bond'), Amount: 500, Day: 25, Month: curM } })).id;
+  ok((await must('expensePlan', { token: T, month: curM })).items.find(i => i.id === fam).payDate === shiftM(curM, -1) + '-25', 'day 25 falls in the month the pay month starts in');
+  await must('saveSettings', { token: T, values: { month_start_day: '1' } });
+  ok((await must('expensePlan', { token: T, month: curM })).start === curM + '-01', 'back to calendar months');
   console.log('Sample data');
   await get('/__seed?what=demo');
   const accs = (await must('list', { token: T, entity: 'accounts' })).rows;

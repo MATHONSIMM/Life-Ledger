@@ -380,12 +380,12 @@ function catMap_() {
 /* =====================================================================
  * Settings
  * ===================================================================== */
-const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', statement_day: 'Statement day (day of the month you sit down with your statements)',
+const SETTING_KEYS = { owner_name: 'Your name (shown on the dashboard)', currency: 'Currency symbol', month_start_day: 'My month starts on day (1 = calendar months; your payday, e.g. 20, to run each month from payday to payday)', statement_day: 'Statement day (day of the month you sit down with your statements)',
 savings_target_pct: 'Savings target (% of income)',
   emergency_months: 'Emergency fund target (months of expenses)', review_reminder: 'Email me a reminder on statement day (yes / no)',
   calendar_reminder: 'Put my money date in Google Calendar, so my phone reminds me (yes / no)', show_google_calendar: 'Show my Google Calendar events in Life Ledger (yes / no)', reminder_time: 'Reminder time on the money date (e.g. 18:00)',
   statements_folder: 'Statements folder name in Google Drive', year_theme: 'Theme or word for the year' };
-const SETTING_DEFAULTS = { currency: 'R', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
+const SETTING_DEFAULTS = { currency: 'R', month_start_day: '1', statement_day: '1', savings_target_pct: '20', emergency_months: '3', review_reminder: 'yes',
   statements_folder: 'Life Ledger Statements', year_theme: '', calendar_reminder: 'yes', reminder_time: '18:00', show_google_calendar: 'yes' };
 
 let SETTINGS_CACHE_ = null;
@@ -408,7 +408,7 @@ function saveSettingRaw_(k, v) {
 function saveSettings_(b) {
   const user = requirePerm_(b.token, 'settings.manage');
   const v = b.values || {};
-  const numeric = { statement_day: [1, 28], savings_target_pct: [0, 90], emergency_months: [0, 24] };
+  const numeric = { month_start_day: [1, 28], statement_day: [1, 28], savings_target_pct: [0, 90], emergency_months: [0, 24] };
   withLock_(() => {
     const sh = sheet_('Settings'); const rows = sh.getDataRange().getValues();
     Object.keys(SETTING_KEYS).forEach(k => {
@@ -441,11 +441,27 @@ function lists_(user) {
 /* =====================================================================
  * Periods and search
  * ===================================================================== */
-function period_(d) { const t = d instanceof Date ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); return isNaN(t.getTime()) ? '' : t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2); }
-function monthKeys_(n, end) { const out = [], d = end ? new Date(end + '-01T00:00:00') : new Date(); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(period_(x)); } return out; }
+/** Calendar month of a date: 2027-01. */
+function calPeriod_(d) { const t = d instanceof Date ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); return isNaN(t.getTime()) ? '' : t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2); }
+/** The day each money month starts (1 = calendar months; 20 = payday to payday). */
+function startDay_() { let n = 1; try { n = Number(setting_('month_start_day')) || 1; } catch (e) { n = 1; } return Math.min(28, Math.max(1, Math.round(n))); }
+/** Money month of a date. With a pay month starting on the 20th, 20 Dec to 19 Jan is "2027-01" (named after the month it ends in). */
+function period_(d) {
+  const t = d instanceof Date ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); if (isNaN(t.getTime())) return '';
+  const s = startDay_(); return s > 1 && t.getDate() >= s ? calPeriod_(new Date(t.getFullYear(), t.getMonth() + 1, 1)) : calPeriod_(t);
+}
+function monthKeys_(n, end) { const out = [], d = end ? new Date(end + '-01T00:00:00') : new Date(period_(new Date()) + '-01T00:00:00'); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(calPeriod_(x)); } return out; }
+/** First and last day of a money month, and the date for "day N" in it. */
+function monthStart_(k) { const [y, m] = String(k).split('-').map(Number), s = startDay_(); return s > 1 ? ymd_(new Date(y, m - 2, s)) : k + '-01'; }
+function cycleDate_(k, day) {
+  const [y, m] = String(k).split('-').map(Number), s = startDay_(), prev = s > 1 && day >= s;
+  const yy = y, mm = prev ? m - 2 : m - 1, dim = new Date(yy, mm + 1, 0).getDate();
+  return ymd_(new Date(yy, mm, Math.min(day, dim)));
+}
+function monthRange_(k) { const s = startDay_(); if (s === 1) return ''; const a = new Date(monthStart_(k) + 'T00:00:00'), b = new Date(monthEnd_(k) + 'T00:00:00'), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return a.getDate() + ' ' + M[a.getMonth()] + ' to ' + b.getDate() + ' ' + M[b.getMonth()]; }
 function monthLabel_(k) { const [y, m] = String(k).split('-').map(Number); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y; }
-function monthShift_(k, n) { const [y, m] = String(k).split('-').map(Number); return period_(new Date(y, m - 1 + n, 1)); }
-function monthEnd_(k) { const [y, m] = String(k).split('-').map(Number); return ymd_(new Date(y, m, 0)); }
+function monthShift_(k, n) { const [y, m] = String(k).split('-').map(Number); return calPeriod_(new Date(y, m - 1 + n, 1)); }
+function monthEnd_(k) { const [y, m] = String(k).split('-').map(Number), s = startDay_(); return s > 1 ? ymd_(new Date(y, m - 1, s - 1)) : ymd_(new Date(y, m, 0)); }
 
 function search_(b) {
   const user = requireUser_(b.token);
