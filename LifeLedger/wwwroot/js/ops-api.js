@@ -5,7 +5,18 @@
   'use strict';
   var root = document.documentElement;
   var BASE = root.getAttribute('data-base') || '';
-  var API = (document.body && document.body.getAttribute('data-api-url')) || '';
+  var LIVE = (document.body && document.body.getAttribute('data-api-url')) || '';
+  // ?demo=1 opens the sample-data demo in this tab, even when the real backend is connected (for showing the app to others).
+  var srch = location.search, forced = false;
+  try {
+    if (/[?&]demo=1\b/.test(srch)) sessionStorage.setItem('ll-mode', 'demo');
+    if (/[?&](demo=0|logout=1)\b/.test(srch) && LIVE && !/[?&]demo=1\b/.test(srch) && sessionStorage.getItem('ll-mode') === 'demo') {
+      sessionStorage.removeItem('ll-mode'); sessionStorage.removeItem('ll-demo-session'); localStorage.removeItem('ll-demo-session'); var leftDemo = true;
+    }
+    forced = sessionStorage.getItem('ll-mode') === 'demo';
+  } catch (e) { forced = /[?&]demo=1\b/.test(srch); }
+  var API = forced ? '' : LIVE;
+  if (!API) root.classList.add('is-demo');
   var KEY = API ? 'll-session' : 'll-demo-session';
   var demoLoading = null;
 
@@ -45,6 +56,6 @@
   function save(t, remember) { try { (remember ? localStorage : sessionStorage).setItem(KEY, t); } catch (e) { } }
   function clear() { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch (e) { } }
 
-  window.OpsApi = { call: call, token: token, save: save, clear: clear, demo: !API, base: BASE, loadDemo: loadDemo,
+  window.OpsApi = { call: call, token: token, save: save, clear: clear, demo: !API, live: !!LIVE, leftDemo: typeof leftDemo !== 'undefined' && leftDemo, base: BASE, loadDemo: loadDemo,
     resetDemo: function () { return loadDemo().then(function () { window.LifeLedgerDemo.reset(); clear(); }); } };
 })();

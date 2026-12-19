@@ -1,7 +1,7 @@
 /* Life Ledger service worker: makes the site installable and lets visited pages open offline.
    Pages: network first (always the latest), cached copy when offline.
    Styles, scripts, fonts and images: served from cache, refreshed in the background. */
-const VERSION = 'll-v4';
+const VERSION = 'll-v5';
 const SCOPE = self.registration.scope;               // e.g. https://mathonsimm.github.io/Life-Ledger/
 const CORE = ['portal/login/', 'portal.webmanifest', 'images/brand/logo-160.png', 'images/brand/icon-192.png'].map(p => SCOPE + p);
 

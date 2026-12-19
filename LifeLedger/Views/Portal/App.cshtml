@@ -47,10 +47,7 @@
             </div>
         </header>
         <div class="app-content">
-            @if (demo)
-            {
-                <div class="demo-banner">@Html.Icon("bulb") <span><b>Demonstration.</b> No Google Sheet is connected yet. Everything runs in your browser with invented sample accounts, amounts and goals, tagged "Sample". Nothing here is sent anywhere.</span></div>
-            }
+            <div class="demo-banner" data-demo-note @(demo ? "" : "hidden")>@Html.Icon("bulb") <span><b>Demonstration.</b> Everything runs in this browser with invented sample accounts, amounts and goals, tagged "Sample". Nothing here is sent anywhere, and no real data is shown.</span></div>
             <main id="ops-view" tabindex="-1"><p class="table-loading">Loading…</p></main>
         </div>
     </div>

@@ -40,12 +40,9 @@
             <div data-step="login">
                 <h1>Sign in</h1>
                 <p class="auth-sub">Your money and your plans. Private to you.</p>
-                @if (demo)
-                {
-                    <div class="auth-note"><b>Demonstration.</b> No Google Sheet is connected yet, so this runs in your browser with invented sample accounts, statements and goals. Nothing you enter leaves this browser. 
-                        <div class="auth-demo-actions"><button type="button" class="btn btn--primary btn--sm" data-demo="owner@lifeledger.demo">Open the demo</button></div>
-                        <button type="button" class="btn-link" id="demo-reset">Reset the sample data</button></div>
-                }
+                <div class="auth-note" data-demo-note @(demo ? "" : "hidden")><b>Demonstration.</b> This runs in your browser with invented sample accounts, statements and goals. Nothing you enter leaves this browser.
+                    <div class="auth-demo-actions"><button type="button" class="btn btn--primary btn--sm" data-demo="owner@lifeledger.demo">Open the demo</button></div>
+                    <button type="button" class="btn-link" id="demo-reset">Reset the sample data</button></div>
                 <form id="f-login" novalidate>
                     <p class="auth-error alert alert--error" role="alert" hidden></p>
                     <div class="form-group"><label for="login-id">Email or username</label><input id="login-id" class="form-control" autocomplete="username" required /></div>
@@ -53,6 +50,7 @@
                     <div class="form-group form-group--inline"><label class="checkbox-label"><input type="checkbox" id="remember" /> Keep me signed in on this device</label><a href="#" data-go="forgot" style="font-size:.88rem">Forgot or set password</a></div>
                     <button type="submit" class="btn btn--primary btn--block btn--lg">Sign in @Html.Icon("arrow")</button>
                 </form>
+                <p class="auth-alt" data-live-only @(demo ? "hidden" : "")>Showing someone the app? <a href="?demo=1">Open the demo with sample data</a></p>
             </div>
 
             <div data-step="first" hidden>

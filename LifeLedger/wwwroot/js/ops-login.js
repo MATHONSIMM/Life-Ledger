@@ -8,8 +8,11 @@
   if (!box) return;
   var state = { remember: false };
   var params = new URLSearchParams(location.search);
-  if (params.get('logout')) { var t = A.token(); if (t) A.call('signOut', { token: t }).catch(function () { }); A.clear(); history.replaceState(null, '', location.pathname); }
+  if (A.demo) { document.querySelectorAll('[data-demo-note]').forEach(function (n) { n.hidden = false; }); document.querySelectorAll('[data-live-only]').forEach(function (n) { n.hidden = true; }); }
+  if (A.leftDemo) { history.replaceState(null, '', location.pathname); }
+  else if (params.get('logout')) { var t = A.token(); if (t) A.call('signOut', { token: t }).catch(function () { }); A.clear(); history.replaceState(null, '', location.pathname); }
   else if (A.token()) { A.call('me').then(function () { done(); }).catch(function () { }); }
+  else if (A.demo && params.get('go')) setTimeout(function () { var b = document.querySelector('[data-demo]'); if (b) b.click(); }, 50);
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function show(id) { box.querySelectorAll('[data-step]').forEach(function (s) { s.hidden = s.getAttribute('data-step') !== id; }); var f = box.querySelector('[data-step="' + id + '"] input:not([type=checkbox])'); if (f) setTimeout(function () { f.focus(); }, 30); }

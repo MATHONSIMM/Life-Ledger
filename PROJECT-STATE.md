@@ -71,3 +71,4 @@
 - Pay month: setting month_start_day (period_ is now the money month; calPeriod_ for calendar; monthStart_/monthEnd_/cycleDate_/monthRange_).
 - Red flags (redFlags_): over budget, more than usual, watched categories, instalments (Payflex etc.), paid by hand every month (automate), paid 3+ times. On the dashboard and money date; Watch it / Add to monthly expenses.
 - Dashboard tabs (less scrolling), KPI cards swipe on phone. Savings calculator (#/calculator). Menu: Goals, Tasks, Money date, Calendar at the top. Tables scroll inside their own box. Backend 1.4.0, API tests 142.
+- Demo mode for showing the app: /portal/login/?demo=1 (go=1 opens it straight away) runs the browser demo with sample data even though the real backend is connected; signing out of the demo leaves the real session alone. Login page has "Open the demo with sample data". Phone: closed menu no longer casts a shadow.

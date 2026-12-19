@@ -1240,3 +1240,4 @@ td.neg,th.neg{color:var(--danger,#b91c1c)} td.pos,th.pos{color:var(--success,#15
 :root[data-theme="dark"] .table-scroll .data-table thead th{background:#1a1d21}
 @media (max-width:640px){.table-scroll{max-height:62vh}}
 .dash2>*,.dash-main{min-width:0}.dash-main .dtabs{max-width:100%}
+.auth-alt{margin:14px 0 0;font-size:.9rem;color:var(--text-3);text-align:center}

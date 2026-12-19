@@ -2081,6 +2081,7 @@
     $('#ops-name').textContent = S.me.name || S.me.email; $('#ops-role').textContent = 'Owner';
     $('#ops-avatar').textContent = initials(S.me.name || S.me.email);
     if (A.demo) {
+      $$('[data-demo-note]').forEach(function (n) { n.hidden = false; });
       var ban = document.createElement('div'); ban.className = 'showcase-bar';
       ban.innerHTML = '<span class="showcase-tag">Demo</span><span class="showcase-text"><b>Life Ledger</b> · Every account, amount and goal here is invented sample data. It is yours alone: no other accounts.</span>' +
         '<span class="showcase-acts"><a class="btn btn--sm btn--white" href="' + BASE + '/portal/login/?logout=1">Sign out</a></span>';
